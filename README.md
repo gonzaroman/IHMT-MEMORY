@@ -9,6 +9,9 @@
 your setup works, a correction — and it remembers it in every future session, in any project, with
 any of your agents.
 
+**[Website](https://gonzaroman.github.io/IHMT-MEMORY/)** · Guides: [long-term memory for Claude Code](https://gonzaroman.github.io/IHMT-MEMORY/claude-code-long-term-memory.html) ·
+[share memory between coding agents](https://gonzaroman.github.io/IHMT-MEMORY/share-memory-between-ai-coding-agents.html)
+
 ## What IHMT does
 
 - **Remembers across sessions.** Decisions and their reasons, your environment, your preferences,
