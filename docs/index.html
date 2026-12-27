@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IHMT Memory: Long-Term Memory for AI Coding Agents</title>
+<meta name="description" content="Give Claude Code, Codex and opencode a long-term memory they share. It&#x27;s an MCP server that stores plain text files on your own computer. Free.">
+<link rel="canonical" href="https://gonzaroman.github.io/IHMT-MEMORY/">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="IHMT Memory">
+<meta property="og:title" content="IHMT Memory: Long-Term Memory for AI Coding Agents">
+<meta property="og:description" content="Give Claude Code, Codex and opencode a long-term memory they share. It&#x27;s an MCP server that stores plain text files on your own computer. Free.">
+<meta property="og:url" content="https://gonzaroman.github.io/IHMT-MEMORY/">
+<meta property="og:image" content="https://gonzaroman.github.io/IHMT-MEMORY/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "SoftwareApplication", "name": "IHMT Memory", "description": "Give Claude Code, Codex and opencode a long-term memory they share. It's an MCP server that stores plain text files on your own computer. Free.", "url": "https://gonzaroman.github.io/IHMT-MEMORY/", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Linux", "downloadUrl": "https://gonzaroman.github.io/IHMT-MEMORY/#install", "license": "https://opensource.org/license/mit", "image": "https://gonzaroman.github.io/IHMT-MEMORY/social-preview.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": "https://github.com/gonzaroman/IHMT-MEMORY"}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Which agents does it work with?", "acceptedAnswer": {"@type": "Answer", "text": "Claude Code is officially supported, and it's also tested with Codex and opencode. It's a standard local MCP server, so other compatible agents should work, but we haven't tested them."}}, {"@type": "Question", "name": "Does it work on Windows?", "acceptedAnswer": {"@type": "Answer", "text": "The instructions are included, but we haven't tested them. On macOS and Linux it is tested."}}, {"@type": "Question", "name": "Is my data sent anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "IHMT stores everything on your disk and sends nothing. When your agent looks up a memory, that text goes to its model, like the rest of the conversation."}}, {"@type": "Question", "name": "Does it really save tokens?", "acceptedAnswer": {"@type": "Answer", "text": "It saves you from repeating context in every session. Inside a single session it doesn't always save: its code tools can even cost more if you force them. The measurements are in the guide, including the bad ones."}}, {"@type": "Question", "name": "Should I store passwords in it?", "acceptedAnswer": {"@type": "Answer", "text": "No. The memories are plain text files. The instructions tell the agent not to save secrets."}}, {"@type": "Question", "name": "Is it free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. It's free and open source, under the MIT license."}}]}]}</script>
+<style>:root{color-scheme:light dark;--bg:#f7f8f5;--ink:#17211d;--soft:#55635c;--alt:#e9ede6;--line:#ccd4cb;--link:#0b6b57;--btn:#17211d;--btnink:#f7f8f5;--term:#14201b;--r:6px;--ir:10px;--hw:600;--track:-.018em;--body:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;--head:ui-serif,"New York","Iowan Old Style",Georgia,serif;--new:#d8efe2;--old:#f6dfd2}
+@media(prefers-color-scheme:dark){:root{--bg:#101713;--ink:#ecf2ec;--soft:#a3b2a8;--alt:#18221d;--line:#314039;--link:#6fd0b2;--btn:#ecf2ec;--btnink:#101713;--term:#0a100d;--new:#1d4435;--old:#51301f}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 var(--body)}
+.w{width:min(1120px,100% - 48px);margin-inline:auto}a{color:var(--link)}img{display:block;max-width:100%;height:auto}
+:focus-visible{outline:3px solid var(--link);outline-offset:3px;border-radius:6px}
+h1,h2,h3{font-family:var(--head);line-height:1.1;letter-spacing:var(--track);text-wrap:balance;margin:0}p{margin:0;text-wrap:pretty}
+h1{font-size:clamp(2.6rem,7vw,5.2rem);font-weight:var(--hw);line-height:1.02}h2{font-size:clamp(1.7rem,3.4vw,2.5rem);font-weight:var(--hw)}
+nav{display:flex;align-items:center;gap:24px;padding:18px 0;font-size:16px;position:relative;z-index:2}nav a{color:inherit;text-decoration:none}nav a:hover{text-decoration:underline}
+nav .n{display:flex;align-items:center;gap:10px;font-weight:700;margin-right:auto}nav .n img{border-radius:8px}
+.lead{font-size:clamp(1.1rem,1.9vw,1.35rem);line-height:1.5;color:var(--soft);max-width:36em;margin:22px 0 28px}
+.b{display:inline-block;padding:13px 24px;border-radius:var(--r);font-weight:650;text-decoration:none;border:2px solid var(--btn)}
+.b.f{background:var(--btn);color:var(--btnink)}.b.f:hover{filter:brightness(1.12)}.b.o{color:var(--ink);border-color:var(--line)}.b.o:hover{border-color:var(--link)}
+.acts{display:flex;flex-wrap:wrap;gap:12px}.fine{font-size:15px;color:var(--soft);margin-top:16px}
+section{padding:clamp(52px,8vw,100px) 0}.alt{background:var(--alt)}.big{max-width:19em}.big+p{color:var(--soft);font-size:1.15rem;max-width:38em;margin-top:20px}
+.row{display:grid;grid-template-columns:5fr 7fr;gap:clamp(28px,5vw,72px);align-items:center;padding:clamp(28px,4vw,52px) 0}.row p{color:var(--soft);margin-top:14px}
+.row.r{grid-template-columns:7fr 5fr}.row.r>div:first-child{order:2}.row h2{font-size:clamp(1.5rem,2.7vw,2.05rem)}
+.pic img{border-radius:var(--ir);margin-inline:auto}.pic.sh img{box-shadow:0 0 0 1px var(--line),0 18px 50px rgba(0,0,0,.18)}.pic.duo{display:flex;gap:18px;justify-content:center}.pic.duo img{width:min(46%,250px);margin:0}
+.pic:not(.duo) img.p{max-width:min(100%,300px)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:36px;margin-top:40px}.tiles h3{font-size:1.2rem}.tiles p{color:var(--soft);margin-top:8px}.tiles a{font-family:var(--head);font-weight:700;font-size:1.2rem;line-height:1.3}
+.steps{list-style:none;counter-reset:s;margin:40px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:36px}.steps li{counter-increment:s;border-top:4px solid var(--link);padding-top:18px}.steps h3{font-size:1.2rem}.steps h3:before{content:counter(s) ". "}.steps p{color:var(--soft);margin-top:8px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}p code,li code,dd code{font-size:.88em;background:var(--alt);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}.alt p code,.alt li code{background:var(--bg)}
+pre{background:var(--term);color:#e4e9f2;border-radius:12px;padding:18px;overflow-x:auto;font-size:14px;line-height:1.6;margin:18px 0 0}.after{margin-top:20px;color:var(--soft)}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:38px clamp(32px,5vw,72px);margin:38px 0 0}dt{font-weight:700;font-size:1.12rem;line-height:1.3}dd{margin:10px 0 0;color:var(--soft)}
+footer{border-top:1px solid var(--line);padding:32px 0 48px;font-size:15px;color:var(--soft)}footer p{margin-bottom:14px}footer .l a{margin-right:22px}.fam{columns:2;gap:40px;list-style:none;padding:0;margin:10px 0 24px}.fam li{margin-bottom:6px;break-inside:avoid}
+article,.end{width:min(720px,100% - 48px);margin-inline:auto}article{padding:clamp(28px,5vw,64px) 0}article h1{font-size:clamp(2rem,5vw,3.1rem);line-height:1.08}
+article h2{font-size:clamp(1.35rem,2.6vw,1.7rem);margin-top:48px}article p,article ul,article ol{margin-top:16px}article .lead{margin:20px 0 0}article ol,article ul{padding-left:1.4em}article li{margin-top:8px}article li::marker{color:var(--link);font-weight:700}
+article h3{margin-top:34px;font-size:1.2rem}
+article img{margin:28px auto 0;border-radius:var(--ir);box-shadow:0 0 0 1px var(--line),0 14px 40px rgba(0,0,0,.16)}article img.p{max-width:270px}
+.get{background:var(--alt);border-radius:16px;padding:clamp(24px,4vw,36px)}.get h2{font-size:1.45rem}.get>p{color:var(--soft);margin:10px 0 20px}.get .fine{margin:14px 0 0}.more{padding:40px 0 64px}.more h2{font-size:1.25rem}.more ul{padding-left:1.2em}.more li{margin-top:8px}
+@media(max-width:760px){.row,.row.r,.tiles,.steps,dl{grid-template-columns:1fr}.row.r>div:first-child{order:0}.fam{columns:1}nav{gap:16px}.b{padding:12px 18px}}
+.hero header{padding:clamp(28px,5vw,72px) 0 clamp(36px,5vw,60px)}.talk{display:grid;grid-template-columns:1fr 1fr 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--alt)}
+.talk>div{padding:24px 26px 30px}.talk>div+div{border-left:1px solid var(--line)}.talk h2{font:650 15px/1.4 var(--body);letter-spacing:0;color:var(--soft);margin-bottom:18px}.talk p{font:15px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;margin-bottom:14px}.talk .u:before{content:"> ";color:var(--link);font-weight:700}.talk .a{color:var(--soft)}
+.talk mark{background:var(--new);color:inherit;padding:1px 4px;border-radius:4px}.talk s{background:var(--old);padding:1px 4px;border-radius:4px;text-decoration-thickness:1px}.cap{font-size:15px;color:var(--soft);margin-top:14px}
+.tree{font:15px/1.75 ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:var(--term);color:#dbe7e0;border-radius:12px;padding:24px;overflow-x:auto;white-space:pre}.tree b{color:#7fe0c0;font-weight:600}.tree i{color:#8fa39a;font-style:normal}
+@media(max-width:760px){.talk{grid-template-columns:1fr}.talk>div+div{border-left:0;border-top:1px solid var(--line)}}</style>
+</head>
+<body>
+<div class="hero"><div class="w"><nav><a class="n" href="./"><img src="icon.png" width="34" height="34" alt="">IHMT Memory</a><a href="https://github.com/gonzaroman/IHMT-MEMORY">GitHub</a><a href="#install">Install</a></nav><header><h1>Tell your coding agent once</h1><p class="lead">IHMT is a long-term memory for Claude Code, Codex and opencode. What you explain to one today, all of them know tomorrow, in any project.</p><div class="acts"><a class="b f" href="https://gonzaroman.github.io/IHMT-MEMORY/#install">Install it</a><a class="b o" href="https://github.com/gonzaroman/IHMT-MEMORY">View on GitHub</a></div><p class="fine">Free and open source. Tested on macOS and Linux. Python 3.10 or later.</p></header>
+<div class="talk"><div><h2>Monday, in Claude Code</h2><p class="u">Staging runs on PostgreSQL 16. Remember it.</p><p class="a">Saved to memory.</p></div>
+<div><h2>Two weeks later, in Codex</h2><p class="u">We've moved staging to PostgreSQL 17.</p><p class="a">Saved. This corrects what you told me before: <s>PostgreSQL 16</s>.</p></div>
+<div><h2>Next month, in another project</h2><p class="u">Which database version should I test against?</p><p class="a">Staging uses <mark>PostgreSQL 17</mark>. It was on 16 until you upgraded it.</p></div></div>
+<p class="cap">An example of how it works. The wording depends on your agent.</p></div></div>
+<main>
+<section><div class="w"><h2 class="big">Every session starts from zero. It doesn't have to.</h2><p>Your agent forgets the decisions, the reasons and the corrections as soon as you close the session. IHMT stores what lasts, and the agent looks it up before answering.</p></div></section>
+<section style="padding-top:0"><div class="w">
+<div class="row"><div><h2>One memory for all your agents</h2><p>Claude Code, Codex and opencode read and write in the same place. Switch from one to another, or change the model, without explaining your project again.</p></div><div class="pic"><div class="tree">~/.ihmt
+├── <b>Claude Code</b>   <i>reads and saves</i>
+├── <b>Codex</b>         <i>reads and saves</i>
+└── <b>opencode</b>      <i>reads and saves</i></div></div></div>
+<div class="row r"><div><h2>It knows when something is out of date</h2><p>When you correct a fact, the old one is kept as history and marked as outdated. The search answers with the current one and tells you what changed. If two memories fit equally well, it asks instead of guessing.</p></div><div class="pic"><div class="tree"><b>PostgreSQL 17</b>   <i>current</i>
+└── PostgreSQL 16   <i>OUTDATED</i></div></div></div>
+<div class="row"><div><h2>It reads a branch, not everything</h2><p>The memories form a tree of summaries, and the search goes down only the branches that matter. A search typically adds 200 to 900 tokens, with 50 memories or with 50,000.</p></div><div class="pic"><div class="tree"><b>root</b>
+├── <b>software</b>
+│   ├── <b>servers</b>
+│   │   └── <b>staging uses PostgreSQL 17</b>
+│   └── <i>releases</i>
+├── <i>people</i>
+└── <i>preferences</i></div></div></div>
+</div></section>
+<section class="alt"><div class="w"><h2>Yours, and readable</h2><div class="tiles"><div><h3>On your computer</h3><p>No cloud, no account and no database. IHMT sends nothing anywhere. What your agent looks up does reach its model, like anything else you tell it.</p></div><div><h3>Plain text files</h3><p>Open any memory with a text editor. To back it up or take it to another computer, copy the folder.</p></div><div><h3>Your past sessions too</h3><p>It can also search what was said and done in earlier sessions. Anything that looks like a key or password is hidden before saving, and you can turn this off.</p></div></div></div></section>
+<section><div class="w"><h2>Guides</h2><div class="tiles"><div><a href="claude-code-long-term-memory.html">How to give Claude Code long-term memory</a><p>What CLAUDE.md is for, and what to add.</p></div><div><a href="share-memory-between-ai-coding-agents.html">How to share memory between AI coding agents</a><p>Claude Code, Codex and opencode, with one memory.</p></div></div></div></section>
+<section id="install" class="alt"><div class="w"><h2>Install IHMT Memory</h2><ol class="steps"><li><h3>Copy this message</h3><p>It asks your agent to install IHMT by following the instructions in the repository.</p></li><li><h3>Paste it into your agent</h3><p>In Claude Code, Codex or opencode. If you use several, paste it into each one: they'll share the same memory.</p></li><li><h3>Start a new session</h3><p>The memory loads when the session starts. Tell it something worth keeping and ask about it another day.</p></li></ol><pre tabindex="0" style="white-space:pre-wrap">Install the IHMT memory MCP server for me from https://github.com/gonzaroman/IHMT-MEMORY — follow the instructions in its INSTALL.md.</pre>
+<p class="after">Prefer to do it yourself? There's a <a href="https://pypi.org/project/ihmt-memory/">package on PyPI</a>. For Claude Code, with <a href="https://docs.astral.sh/uv/">uv</a> installed:</p>
+<pre tabindex="0">claude mcp add ihmt-memory -s user -- uvx ihmt-memory
+uvx ihmt-memory --instructions >> ~/.claude/CLAUDE.md</pre></div></section>
+<section><div class="w"><h2>Questions</h2><dl><div><dt>Which agents does it work with?</dt><dd>Claude Code is officially supported, and it's also tested with Codex and opencode. It's a standard local MCP server, so other compatible agents should work, but we haven't tested them.</dd></div><div><dt>Does it work on Windows?</dt><dd>The instructions are included, but we haven't tested them. On macOS and Linux it is tested.</dd></div><div><dt>Is my data sent anywhere?</dt><dd>IHMT stores everything on your disk and sends nothing. When your agent looks up a memory, that text goes to its model, like the rest of the conversation.</dd></div><div><dt>Does it really save tokens?</dt><dd>It saves you from repeating context in every session. Inside a single session it doesn't always save: its code tools can even cost more if you force them. The <a href="https://github.com/gonzaroman/IHMT-MEMORY/blob/main/GUIDE.md#11-honest-numbers">measurements are in the guide</a>, including the bad ones.</dd></div><div><dt>Should I store passwords in it?</dt><dd>No. The memories are plain text files. The instructions tell the agent not to save secrets.</dd></div><div><dt>Is it free?</dt><dd>Yes. It's free and open source, under the MIT license.</dd></div></dl></div></section>
+</main>
+<footer><div class="w"><p class="l"><a href="https://github.com/gonzaroman/IHMT-MEMORY">GitHub</a><a href="https://github.com/gonzaroman/IHMT-MEMORY/issues">Report a problem</a><a href="https://github.com/gonzaroman/IHMT-MEMORY/blob/main/LICENSE">MIT license</a></p>
+<p>More free, open source apps by the same author:</p><ul class="fam"><li><a href="https://gonzaroman.github.io/ConnectAndroidMac/">CableToMac</a>: Connect an Android phone to a Mac</li><li><a href="https://gonzaroman.github.io/magic-middle-click/">Magic Middle Click</a>: Middle click for the Magic Mouse</li><li><a href="https://gonzaroman.github.io/RainDesktop/">RainDesktop</a>: Rain behind your Mac&#x27;s windows</li><li><a href="https://gonzaroman.github.io/acornix/">Acornix</a>: AI app builder and shortcuts for Android</li><li><a href="https://gonzaroman.github.io/superinstall/">SuperInstall</a>: Install any app package on Linux</li></ul><p>IHMT Memory is an independent project, not affiliated with the makers of the agents it works with. Their names are trademarks of their owners.</p></div></footer>
+</body>
+</html>
