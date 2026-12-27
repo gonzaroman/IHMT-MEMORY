@@ -30,7 +30,7 @@ any of your agents.
   — which one?), it asks instead of guessing.
 - **Portable.** Your memory is one folder of plain text files. Copy it to another computer, back it
   up, or put it under version control — it works wherever you put it.
-- **Local, private and readable.** No cloud, no database, no account: IHMT stores everything on your
+- **Local, private and readable.** No cloud, no database server, no account: IHMT stores everything on your
   disk and sends nothing anywhere. (The memories your agent retrieves reach its model like any other
   context.) Every memory is a text file you can open, and each person who installs IHMT starts with
   their own, empty memory.
@@ -167,11 +167,11 @@ standard library.
 Instead of embedding everything into one flat index and scanning it, IHMT organizes knowledge into a
 tree: raw text leaves at the bottom, recursive JSON summaries above them, and a single `root.json`
 trunk at the top. A query walks that tree — root → branch → branch → leaf — so the number of files
-opened grows with the *depth* of the tree (`≈ beam × log_B(n)`), not with the amount stored.
+opened is bounded by the *depth* of the tree (at most `≈ beam × log_B(n)`), not by the amount stored.
 
 | | Flat RAG | IHMT |
 |---|---|---|
-| Retrieval cost | scan / ANN over all *n* chunks | `beam × log_B(n)` file reads |
+| Retrieval cost | scan / ANN over all *n* chunks | at most `beam × log_B(n)` file reads |
 | Structure | none — a bag of vectors | explicit hierarchy, inspectable |
 | Chunking | fixed character windows | syntax-, scene- and date-aware |
 | Stale facts | served silently | superseded, dated, and flagged |
@@ -412,7 +412,9 @@ store is ever unreachable from the root**.
 Ranking uses Okapi BM25 over each candidate's title, keywords, tags and excerpt, with field weights
 and document frequencies computed **across the siblings of the current level** — exactly the
 discrimination the descent needs, at no extra I/O cost. The walk keeps a beam of `beam_width`
-branches per level.
+branches per level. The default is wide on purpose: a branch summary holds only a few of its
+leaves' words, so the right branch often does not look like the best one. Until 1.4.0 it was 3, which
+lost most memories of a store with hundreds of notes.
 
 Confidence blends two independent signals:
 
@@ -522,7 +524,7 @@ after the subcommand.
 |---|---|---|
 | `branch_factor` | 8 | children per branch; the log base of retrieval cost |
 | `target_tokens` / `max_tokens` | 2000 / 3000 | leaf size target and oversize threshold |
-| `beam_width` | 3 | branches kept alive per level |
+| `beam_width` | 100 | branches kept alive per level; lower is faster but misses memories |
 | `confidence_threshold` | 0.45 | below this, ask for a clue |
 | `ambiguity_margin` | 0.18 | score gap under which candidates count as tied |
 | `max_clue_rounds` | 3 | clue-loop iterations |
@@ -547,10 +549,11 @@ interface and the CLI.
 
 ## Design notes and limits
 
-* **Retrieval is a descent, not a scan.** That is the whole point, and it means a branch pruned at
-  the trunk is not revisited. Domain-level pruning only happens when a query has actual signal at the
-  trunk; if it has none, every domain stays in play and the beam applies one level down. The clue
-  loop is the recovery mechanism when the descent goes wide.
+* **Retrieval is a descent, not a scan.** A branch pruned on the way down is not revisited, so the
+  beam is wide by default: up to a few hundred notes every branch is looked at, and beyond that the
+  cost stays bounded. Domain digests only order the search; they do not rule a domain out. The
+  descent sees titles, keywords and excerpts; `state/words.db`, a derived index of every word (SQLite,
+  safe to delete), then ranks leaves by their whole text and adds those the descent could not see.
 * **Lexical, not semantic.** Matching is BM25 over accent-folded, CamelCase-split tokens: it works in
   any language and needs no model, but it will not match a synonym. Plugging an embedding re-ranker
   into `BM25Ranker` is the natural upgrade; the tree structure does not change.
@@ -558,8 +561,10 @@ interface and the CLI.
   exact.
 * **Fact extraction is pattern-based.** The bundled rules cover common English/Spanish phrasings and
   clinical headers; `record_fact()` is the reliable path, and `add_pattern()` extends the rules.
-* **Single-writer.** Writes are atomic (`tmp` + `os.replace`) and catalog rebuilds take a lock file,
-  but the store assumes one writer at a time.
+* **Writers take turns.** Writes are atomic (`tmp` + `os.replace`), and a writer holds an operating
+  system lock (`state/write.lock`) while it re-reads, changes and saves the shared files, so several
+  agent sessions can save at once. This is for one machine: do not write to the same store from two
+  computers through a synced folder.
 * `initialize(force=True)` discards *derived* state only — branches, catalog, timeline — and detaches
   the surviving leaves so the next consolidation rebuilds the hierarchy. Leaf content is never
   deleted.

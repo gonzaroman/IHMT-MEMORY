@@ -66,7 +66,7 @@ root.json                        ← the trunk: "there are 6 domains here"
   children, and higher branches summarize the ones below. Summaries of summaries.
 - The **trunk** (`root.json`) is the global index every search starts from.
 
-Everything is a text file you can open with any editor. No database, no server, no external
+Everything is a text file you can open with any editor. No database to run, no server, no external
 dependencies for the core: just Python and its standard library.
 
 **Your memory is yours alone.** It lives in a folder on your machine. IHMT does not sync it anywhere
@@ -96,7 +96,7 @@ time, has no structure, and happily serves stale information.
 
 | | Flat RAG | IHMT |
 |---|---|---|
-| Search cost | looks at all *n* fragments | opens `beam × log(n)` files |
+| Search cost | looks at all *n* fragments | opens at most `beam × log(n)` files |
 | Structure | none — a bag of vectors | explicit, readable hierarchy |
 | Chunking | windows of N characters | respects classes, functions, scenes, dates |
 | Stale data | served as if current | marked as superseded, and you are told |
@@ -126,7 +126,8 @@ fields; any other correction is linked when the agent saves it with `replaces` (
   search for "automobile", it will not find it. (An embedding re-ranker could be added without
   changing the tree.)
 - **It does not replace git or your documentation.** Do not store what the code already says.
-- **It is not a multi-user database.** It assumes **one writer** at a time.
+- **It is not a multi-user database.** Several agents on your machine can save at once,
+  but it is one memory for one person.
 - **It is not a way to share memory between people.** Each installation is private (see above).
 
 ### What you can store
@@ -692,7 +693,8 @@ which are over 99 % of a transcript. Anything that looks like a key or a passwor
 `[REDACTED]` first. Everything stays on your disk.
 
 Conversations live in their own tree (`$IHMT_HOME/ihmt_conversations`), so they never compete with
-your notes: `search_memory` only looks there with `scope="conversations"`, optionally narrowed with
+your notes: `search_memory` only looks there when the notes have no answer (and says so) or with
+`scope="conversations"`, optionally narrowed with
 `project="folder-name"` — across agents, so what you did in Codex is found from Claude Code.
 
 | Setting (in the server's `env`) | Effect |
@@ -1242,7 +1244,7 @@ memory = IHMT.initialize(
     "./my_memory",
     branch_factor=8,      # children per branch; with few documents, lower it to 4
     target_tokens=2000,   # target size of each leaf
-    beam_width=3,         # how many branches are explored at once on the way down
+    beam_width=100,       # how many branches are explored at once on the way down
 )
 ```
 
@@ -1264,7 +1266,7 @@ memory = IHMT.initialize(
 |---|---|---|
 | `branch_factor` | 8 | children per branch; the log base of retrieval cost |
 | `target_tokens` / `max_tokens` | 2000 / 3000 | leaf size target and oversize threshold |
-| `beam_width` | 3 | branches kept alive per level while descending |
+| `beam_width` | 100 | branches kept alive per level while descending; lower is faster but misses memories |
 | `confidence_threshold` | 0.45 | below this, ask for a clue |
 | `ambiguity_margin` | 0.18 | score gap under which candidates count as tied |
 | `max_clue_rounds` | 3 | clue-loop iterations |
@@ -1295,7 +1297,8 @@ offline summarizer, so a consolidation is never lost. This costs API tokens; it 
 
 ### Retrieval cost versus pasting everything into the context
 
-Measured with generated corpora, queried for real:
+Measured with generated corpora, queried for real, on version 1.4.0 (1.4.1 returns the same amount of
+text but opens more files, see below):
 
 | Corpus | Tokens if pasted whole | Tokens IHMT returns | Files opened | Saving |
 |---|---|---|---|---|
@@ -1314,9 +1317,20 @@ The number that really matters is not the percentage, it is this:
  the corpus grows 25× … and the search cost goes from 9 to 14 files
 ```
 
-**The cost of retrieval does not grow with what you remember.** Tree depth grows logarithmically, and
-going down one more layer costs a few more files. A `search_memory` answer takes roughly
-**200–900 tokens** whether you have 50 memories or 50,000. A query takes about **13 ms**.
+**What an answer costs in tokens does not grow with what you remember**: a `search_memory` answer takes
+roughly **200–900 tokens** whether you have 50 memories or 50,000.
+
+Opening so few files had a price: with hundreds of notes, 1.4.0 often went down the wrong branches. Since
+1.4.1 a search looks at up to 100 branches per level and ranks by the whole text. Measured on a real
+memory, asking with five words of one line taken from anywhere in the text:
+
+| | 1.4.0: right one first | 1.4.1: right one first | 1.4.1: time per search |
+|---|---|---|---|
+| 677 notes | 10 % | 95 % | ~85 ms |
+| 1,698 conversation fragments | 2 % | 85 % | ~210 ms |
+
+The words were picked at random, which is harder than a real question. The first search after updating
+also indexes what is already stored: a few seconds for a memory of that size.
 
 ### Project tools versus reading files
 
@@ -1480,7 +1494,8 @@ Small: it is text. 1,000 notes are about 1,145 small files.
 - Automatic fact extraction relies on patterns ("I live in X", "Diagnosis: Y") and can misread
   unusual phrasing — e.g. "I live in Valencia now" may be recorded as the value "Valencia now". For
   what matters, the Python API's `record_fact()` is the reliable path.
-- One writer at a time.
+- One machine: several sessions can save at once, but two computers writing to the same synced folder
+  can still overwrite each other.
 - Bulk ingestion of thousands of documents slows down (see [Honest numbers](#11-honest-numbers)).
 
 ---

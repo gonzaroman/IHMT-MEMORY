@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import math
 import re
+import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -26,11 +27,18 @@ from .config import IHMTConfig
 from .models import ChildRef, MemoryLeaf, NodeKind, NodeNotFoundError
 from .storage import MemoryStore
 from .textutils import content_terms, dedupe, normalize, truncate
+from .word_index import WordIndex
 
 #: Depth guard for a pathological tree.
 #: Corrections of corrections followed when putting the current answer first.
 MAX_SUCCESSION_HOPS = 5
 MAX_DESCENT = 32
+
+#: Leaves the full-text index may add to those the descent found (each is a file read).
+WHOLE_TEXT_CANDIDATES = 10
+
+#: A query of this many words or fewer (a first name) does not say which memory is meant.
+UNDERSPECIFIED_TERMS = 2
 
 #: Search scopes for code: production sources, tests, or everything.
 SCOPES = ("all", "main", "test")
@@ -285,6 +293,7 @@ class SemanticNavigator:
         *,
         conflict_resolver: Optional[Any] = None,
         config: Optional[IHMTConfig] = None,
+        word_index: Optional[WordIndex] = None,
     ) -> None:
         """
         Args:
@@ -292,10 +301,14 @@ class SemanticNavigator:
             conflict_resolver: Optional resolver; when present, results carry
                 timeline notices (e.g. "superseded in 2026").
             config: Overrides the store configuration (beam width, thresholds).
+            word_index: Optional full-text index; when present, leaves are
+                ranked by their whole text and not only by what their parent
+                holds of them.
         """
         self.store = store
         self.config = config or store.config
         self.conflict_resolver = conflict_resolver
+        self.word_index = word_index
 
     # ------------------------------------------------------------------- api
     def search(
@@ -404,6 +417,13 @@ class SemanticNavigator:
         # one holding all of them because it sat at a better-scoring level.
         # Weighting by the square of coverage — the share of the query a leaf
         # actually holds — puts the leaf that answers the question first.
+        if self.word_index is not None:
+            self._rank_by_whole_text(
+                leaf_pool,
+                groups,
+                max(WHOLE_TEXT_CANDIDATES, top_k),
+                lambda ref: self._admissible(ref, scope, path_prefix, include_historical, since),
+            )
         for candidate in leaf_pool.values():
             candidate.score *= 0.05 + candidate.coverage**2
         ordered = sorted(leaf_pool.values(), key=lambda c: (-c.score, c.id))[:top_k]
@@ -540,7 +560,7 @@ class SemanticNavigator:
         # appear in a domain digest may still match a leaf inside it, so every
         # domain stays reachable. The beam is applied one level down.
         limit = max(self.config.beam_width, 2)
-        selected = [entry for entry, score in scored if score > 0][:limit] or entries
+        selected = [entry for entry, _ in scored[:limit]]
         refs: List[ChildRef] = []
         for entry in selected:
             refs.extend(entry.top_nodes)
@@ -580,6 +600,59 @@ class SemanticNavigator:
                 )
             )
         return sorted(candidates, key=lambda c: (-c.score, c.id))
+
+    @staticmethod
+    def _stub(leaf_id: str) -> ChildRef:
+        """Enough of a reference for :meth:`_admissible`, which reads the catalog."""
+        return ChildRef(id=leaf_id, kind=NodeKind.LEAF, title="")
+
+    def _rank_by_whole_text(
+        self,
+        pool: Dict[str, ScoredCandidate],
+        groups: List[List[str]],
+        keep: int,
+        admissible: Callable[[ChildRef], bool],
+    ) -> None:
+        """Rescore the leaves the descent found by their full text, and add those it missed."""
+        assert self.word_index is not None
+        try:
+            matches = self.word_index.match(groups)
+        except (sqlite3.Error, OSError):
+            return  # the tree's own ranking stands
+        wanted = {term for group in groups for term in group}
+        if len(wanted) <= UNDERSPECIFIED_TERMS:
+            # For a bare name, how often or in how short a text it appears says
+            # nothing about which one is meant: ranking by it would answer
+            # "Luis" with some Luis. Only step in for what the tree cannot see.
+            best = max((len(m.terms) for i, m in matches.items() if admissible(self._stub(i))), default=0)
+            if any(c.score > 0 and c.coverage * len(wanted) >= best for c in pool.values()):
+                return
+        ranked: List[Tuple[float, float, str]] = []
+        for leaf_id, match in matches.items():
+            score = sum(match.group_scores)
+            if len(groups) > 1:  # same rule as _rank: reward holding both query and clue
+                score *= 1.6 if all(value > 0 for value in match.group_scores) else 0.7
+            coverage = len(match.terms) / len(wanted)
+            known = pool.get(leaf_id)
+            if known is not None:
+                known.score, known.coverage = score, max(coverage, known.coverage)
+            else:
+                ranked.append((score * (0.05 + coverage**2), coverage, leaf_id))
+        ranked.sort(key=lambda item: (-item[0], item[2]))
+        added = 0
+        for weighted, coverage, leaf_id in ranked:
+            if added >= keep:
+                break
+            if leaf_id not in self.store.catalog.entries:  # indexed by a session that has saved since
+                continue
+            if not admissible(self._stub(leaf_id)):
+                continue
+            try:
+                ref = self._leaf_ref(self.store.load_leaf(leaf_id))
+            except NodeNotFoundError:
+                continue
+            pool[leaf_id] = ScoredCandidate(ref=ref, score=weighted / (0.05 + coverage**2), coverage=coverage)
+            added += 1
 
     def _admissible(
         self,
@@ -786,7 +859,7 @@ class SemanticNavigator:
             if best.score > 0 and c.score >= best.score * (1 - self.config.ambiguity_margin)
         ]
         distinct_branches = len({self._branch_of(c.ref) for c in [best, *rivals]})
-        underspecified = len(set(query_terms)) <= 2
+        underspecified = len(set(query_terms)) <= UNDERSPECIFIED_TERMS
 
         reasons: List[str] = []
         if confidence < self.config.confidence_threshold:

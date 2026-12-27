@@ -110,7 +110,7 @@ In a codebase prefer `project_map`, `find_code` and `read_file` (answers
 server = _Server(
     name="ihmt-memory",
     instructions=SERVER_INSTRUCTIONS,
-    version="1.4.0",
+    version="1.4.1",
 )
 
 _memory: Optional[IHMT] = None
@@ -351,6 +351,35 @@ def _search(
     return _format_compact(response, limit) if detail == "compact" else _format_results(response)
 
 
+#: How :func:`_search` opens when it has no answer.
+_NOTHING = ("No memory found", "NOT FOUND")
+
+
+def _from_conversations(
+    query: str, clue: Optional[str], detail: str, also: Optional[List[str]], since: str
+) -> Optional[str]:
+    """What past sessions say when the notes say nothing, or ``None``.
+
+    A note exists only if an agent thought of saving it; the conversation is
+    captured regardless. Looking there must not depend on remembering to.
+    """
+    try:
+        conversations = get_conversations()
+        if conversations is None:
+            return None
+        found = _search(
+            conversations, query, clue, detail, "", also=also, since=since, limit=CONVERSATION_TEXT_LIMIT
+        )
+    except IHMTError:
+        return None
+    if found.startswith(_NOTHING):
+        return None
+    return (
+        "No saved note answers this, but a past conversation may. It is what was said then, not a "
+        f"confirmed fact:\n\n{found}"
+    )
+
+
 # ------------------------------------------------------ long-term memory tools
 @server.tool()
 @_one_at_a_time
@@ -377,7 +406,7 @@ def search_memory(
             this same call; matching is by words, so this replaces retrying.
         since: Only memories dated on or after "YYYY-MM-DD" — for the current state of a topic.
         scope: "memory" (curated notes, default) or "conversations" (what was said and done
-            in past sessions; use it when the notes have nothing).
+            in past sessions; searched anyway when the notes have nothing).
         project: With scope="conversations", only sessions of this project (its folder name).
     """
     if scope not in ("memory", "conversations"):
@@ -402,7 +431,7 @@ def search_memory(
             )
         if project.strip():
             return 'project only applies to scope="conversations"; put the project name in the query instead.'
-        return _search(
+        answer = _search(
             get_memory(),
             query,
             clue,
@@ -412,6 +441,9 @@ def search_memory(
             also=also,
             since=since,
         )
+        if answer.startswith(_NOTHING):
+            return _from_conversations(query, clue, detail, also, since) or answer
+        return answer
     except IHMTError as exc:
         return f"Memory unavailable: {exc}"
 
@@ -820,6 +852,12 @@ def _capture_in_background() -> None:
             stored = sum(report.fragments for report in capture.capture_all())
             if stored:
                 logger.info("captured %s new conversation fragment(s)", stored)
+            base = IHMT_HOME / CONVERSATIONS_DIRNAME
+            if (base / "ihmt_memory" / "root.json").exists():
+                # Its own store object: the one the tools use belongs to their thread.
+                words = IHMT(base).words
+                if words is not None:
+                    words.sync()  # so the first search does not wait for it
         except Exception as exc:  # noqa: BLE001 - capture must never take the server down
             logger.warning("conversation capture failed: %s", exc)
 

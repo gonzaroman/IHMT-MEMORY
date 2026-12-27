@@ -22,9 +22,10 @@ from .detectors import DomainDetector
 from .models import Contradiction, DataType, MemoryLeaf
 from .recursive_summarizer import ConsolidationReport, RecursiveSummarizer
 from .semantic_navigator import ClueRequest, SearchResponse, SemanticNavigator
-from .storage import MemoryStore
+from .storage import MemoryStore, exclusive
 from .summarizers import SummarizerBackend
 from .universal_ingestor import IngestReport, UniversalIngestor
+from .word_index import WordIndex
 
 
 class IHMT:
@@ -57,7 +58,9 @@ class IHMT:
             conflict_resolver=self.resolver,
             auto_consolidate=auto_consolidate,
         )
-        self.navigator = SemanticNavigator(self.store, conflict_resolver=self.resolver)
+        # A project index looks symbols up by name and is rebuilt often: the tree is enough.
+        self.words = WordIndex(self.store) if self.config.code_chunk_mode == "pack" else None
+        self.navigator = SemanticNavigator(self.store, conflict_resolver=self.resolver, word_index=self.words)
 
     # ------------------------------------------------------------- lifecycle
     @classmethod
@@ -155,9 +158,12 @@ class IHMT:
         stats["conflicts"] = len(self.resolver.detect_conflicts())
         return stats
 
+    @exclusive
     def rebuild(self) -> Dict[str, Any]:
         """Rebuild the catalog, the timeline and the trunk from the files."""
         self.store.rebuild_catalog()
+        if self.words is not None:
+            self.words.clear()
         facts = self.resolver.rebuild()
         self.summarizer.rebuild_root()
         return {"catalog_entries": len(self.store.catalog.entries), "facts": facts}

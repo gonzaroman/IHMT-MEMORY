@@ -317,6 +317,56 @@ class CaptureTests(unittest.TestCase):
         again = ConversationCapture(self.home).capture_all(self.roots)
         self.assertEqual([(r.turns, r.fragments) for r in again], [(1, 1)])
 
+    def test_opencode_118_tables_are_read_too(self) -> None:
+        import sqlite3
+
+        base = 1_788_537_744_000
+        self.opencode_db(
+            [
+                ("m1", "ses_abc_Zx12Yw34", base, {"role": "user"}, [{"type": "text", "text": "Explica el PER"}]),
+                ("m9", "ses_old_Aa11Bb22", base, {"role": "user"}, [{"type": "text", "text": "Sesión sin migrar"}]),
+            ]
+        )
+        db = sqlite3.connect(self.roots["opencode"] / "opencode.db")
+        db.executescript(
+            "INSERT INTO session VALUES ('ses_old_Aa11Bb22', NULL, '/work/web-bolsa', 'Antigua', 3);"
+            "CREATE TABLE session_v2 (id TEXT, parent_id TEXT, directory TEXT, title TEXT, time_created INTEGER);"
+            "CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER,"
+            " data TEXT);"
+            "INSERT INTO session_v2 VALUES ('ses_abc_Zx12Yw34', NULL, '/work/web-bolsa', 'Curso', 1);"
+            "INSERT INTO session_v2 VALUES ('ses_sub_Qq99', 'ses_abc_Zx12Yw34', '/work/web-bolsa', 'sub', 2);"
+        )
+        answer = {
+            "time": {"created": base, "completed": base + 5},
+            "content": [
+                {"type": "reasoning", "text": "pensamiento interno"},
+                {"type": "tool", "name": "bash", "state": {"input": {"command": "npm test"}, "output": "SALIDA"}},
+                {"type": "text", "text": "Precio dividido entre beneficio."},
+            ],
+        }
+        rows = [
+            ("m1", "ses_abc_Zx12Yw34", "user", 1, base, {"text": "Explica el PER"}),
+            ("m2", "ses_abc_Zx12Yw34", "system", 2, base + 1, {"text": "aviso del sistema"}),
+            ("m3", "ses_abc_Zx12Yw34", "assistant", 3, base + 2, answer),
+            ("m4", "ses_abc_Zx12Yw34", "assistant", 4, base + 3, {"time": {"created": base}, "content": []}),
+            ("m5", "ses_sub_Qq99", "user", 1, base, {"text": "tarea de un subagente"}),
+        ]
+        for *columns, data in rows:
+            db.execute("INSERT INTO session_message VALUES (?,?,?,?,?,?)", (*columns, json.dumps(data)))
+        db.commit()
+        db.close()
+
+        roots = {**self.roots, "claude": self.roots["codex"]}
+        reports = self.capture.capture_all(roots)
+        self.assertEqual([(r.turns, r.skipped) for r in reports], [(2, ""), (1, "")])
+        stored = "".join(p.read_text(encoding="utf-8") for p in self.capture.base.rglob("L-*.txt"))
+        for kept in ("Precio dividido entre beneficio", "  · bash: npm test", "Sesión sin migrar"):
+            self.assertIn(kept, stored)
+        for dropped in ("pensamiento interno", "SALIDA", "aviso del sistema", "subagente"):
+            self.assertNotIn(dropped, stored)
+        self.assertEqual(stored.count("User: Explica el PER") + stored.count("Gonzalo: Explica el PER"), 1)
+        self.assertEqual(ConversationCapture(self.home).capture_all(roots), [])
+
     def test_an_unreadable_database_is_reported_not_raised(self) -> None:
         self.roots["opencode"].mkdir()
         (self.roots["opencode"] / "opencode.db").write_text("not a database", encoding="utf-8")

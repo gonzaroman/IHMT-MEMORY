@@ -114,6 +114,8 @@ def strip_accents(text: str) -> str:
 
 def normalize(text: str) -> str:
     """Lowercase and de-accent, the canonical form used for all matching."""
+    if text.isascii():  # most words; a search normalizes hundreds of thousands
+        return text.lower()
     return strip_accents(text).lower()
 
 

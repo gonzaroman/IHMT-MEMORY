@@ -335,7 +335,7 @@ class McpTokenSavingToolTests(unittest.TestCase):
         transcript.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
         ConversationCapture(os.environ["IHMT_HOME"]).capture([transcript])
 
-    def test_conversations_are_searched_only_when_asked(self) -> None:
+    def test_conversations_answer_only_when_the_notes_do_not(self) -> None:
         self.assertIn("No conversations", self.srv.search_memory("cualquier cosa", scope="conversations"))
         self._capture_session("web-bolsa", "Cambia el gráfico de velas japonesas por uno de líneas en la portada")
         self.srv.save_memory("2026-06-18: Migramos a Go y Postgres el backend de facturación.")
@@ -343,7 +343,18 @@ class McpTokenSavingToolTests(unittest.TestCase):
         found = self.srv.search_memory("gráfico velas japonesas portada", scope="conversations")
         self.assertIn("velas japonesas", found)
         self.assertIn("2026-11-07", found)
-        self.assertNotIn("Cambia el gráfico", self.srv.search_memory("gráfico velas japonesas portada"))
+
+        # The notes have nothing: the conversation is offered, and labelled as such.
+        fallback = self.srv.search_memory("gráfico velas japonesas portada")
+        self.assertTrue(fallback.startswith("No saved note answers this"), fallback)
+        self.assertIn("Cambia el gráfico", fallback)
+        self.assertTrue(self.srv.search_memory("receta paella socarrat").startswith("No memory found"))
+
+        # A note that answers wins, and the conversation stays out of it.
+        self.srv.save_memory("2026-11-08: La portada usa gráfico de líneas, no de velas japonesas.")
+        answer = self.srv.search_memory("gráfico velas japonesas portada")
+        self.assertIn("usa gráfico de líneas", answer)
+        self.assertNotIn("Cambia el gráfico", answer)
 
     def test_a_project_narrows_the_conversations(self) -> None:
         self._capture_session("web-bolsa", "Cambia el gráfico de velas japonesas por uno de líneas")

@@ -9,7 +9,7 @@ directory scan — and it can always be rebuilt from the files themselves.
 
 from __future__ import annotations
 
-import errno
+import functools
 import json
 import os
 import threading
@@ -17,9 +17,10 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, TypeVar
 
 from .config import IHMTConfig
+from .locking import WriteLock
 from .models import (
     BranchNode,
     MalformedLeafError,
@@ -32,48 +33,19 @@ from .models import (
 from .textutils import slugify, timestamp_sort_key, utc_now_iso
 
 
-class _FileLock:
-    """Cooperative inter-process lock based on ``O_CREAT | O_EXCL``.
+_Method = TypeVar("_Method", bound=Callable[..., Any])
 
-    Guards multi-step catalog updates. Stale locks (from a killed process) are
-    broken after ``stale_after`` seconds so a store can never wedge permanently.
-    """
+#: How long a write waits for another process to finish its own.
+LOCK_TIMEOUT_SECONDS = 60.0
 
-    def __init__(self, path: Path, *, timeout: float = 10.0, stale_after: float = 60.0) -> None:
-        self.path = path
-        self.timeout = timeout
-        self.stale_after = stale_after
-        self._fd: Optional[int] = None
 
-    def __enter__(self) -> "_FileLock":
-        deadline = time.monotonic() + self.timeout
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        while True:
-            try:
-                self._fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                os.write(self._fd, str(os.getpid()).encode("ascii"))
-                return self
-            except OSError as exc:
-                if exc.errno != errno.EEXIST:
-                    raise
-                if self._is_stale():
-                    self.path.unlink(missing_ok=True)
-                    continue
-                if time.monotonic() >= deadline:
-                    raise TimeoutError(f"could not acquire IHMT lock at {self.path}")
-                time.sleep(0.05)
-
-    def _is_stale(self) -> bool:
-        try:
-            return (time.time() - self.path.stat().st_mtime) > self.stale_after
-        except FileNotFoundError:
-            return False
-
-    def __exit__(self, *exc_info: Any) -> None:
-        if self._fd is not None:
-            os.close(self._fd)
-            self._fd = None
-        self.path.unlink(missing_ok=True)
+def file_signature(path: Path) -> Optional[Tuple[int, int, int]]:
+    """Identity of a file's current version; every atomic write gives it a new one."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_ino, stat.st_mtime_ns, stat.st_size
 
 
 def _replace(src: Path, dst: Path, attempts: int = 50) -> None:
@@ -162,6 +134,17 @@ class Catalog:
         )
 
 
+def exclusive(method: _Method) -> _Method:
+    """Run a method of an object with a ``store`` inside :meth:`MemoryStore.exclusive`."""
+
+    @functools.wraps(method)
+    def locked(self: Any, *args: Any, **kwargs: Any) -> Any:
+        with self.store.exclusive():
+            return method(self, *args, **kwargs)
+
+    return locked  # type: ignore[return-value]
+
+
 class MemoryStore:
     """All filesystem access to a single IHMT store.
 
@@ -174,6 +157,8 @@ class MemoryStore:
         self._catalog: Optional[Catalog] = None
         self._batch_depth = 0
         self._catalog_dirty = False
+        self._catalog_signature: Optional[Tuple[int, int, int]] = None
+        self._lock = WriteLock.for_path(config.state_dir / "write.lock")
 
     # ------------------------------------------------------------ lifecycle
     @classmethod
@@ -214,17 +199,19 @@ class MemoryStore:
         self.config.layer_dir(1).mkdir(parents=True, exist_ok=True)
         self.config.save()
 
-        if force:
-            self._reset_derived_state()
-        if force or not self.config.root_path.exists():
-            root = RootIndex()
-            self.save_root(root)
-        else:
-            root = self.load_root()
-        if force or not self.config.catalog_path.exists():
-            self.save_catalog()
-        if force or not self.config.facts_path.exists():
-            self.write_atomic(self.config.facts_path, json.dumps({"facts": []}, indent=2) + "\n")
+        with self.exclusive():
+            if force:
+                self._reset_derived_state()
+            if force or not self.config.facts_path.exists():
+                self.write_atomic(self.config.facts_path, json.dumps({"facts": []}, indent=2) + "\n")
+            if force or not self.config.catalog_path.exists():
+                self.save_catalog()
+            # Last: root.json is what tells another process the store is ready.
+            if force or not self.config.root_path.exists():
+                root = RootIndex()
+                self.save_root(root)
+            else:
+                root = self.load_root()
         return root
 
     def _reset_derived_state(self) -> None:
@@ -439,6 +426,7 @@ class MemoryStore:
     def catalog(self) -> Catalog:
         """Lazily loaded catalog; rebuilt transparently if missing."""
         if self._catalog is None:
+            self._catalog_signature = file_signature(self.config.catalog_path)
             if self.config.catalog_path.exists():
                 self._catalog = Catalog.from_dict(self.read_json(self.config.catalog_path))
             else:
@@ -453,6 +441,28 @@ class MemoryStore:
         """
         self._catalog = None
 
+    @contextmanager
+    def exclusive(self) -> Iterator["MemoryStore"]:
+        """Be the only writer of this store until the block ends.
+
+        On entry the catalog is dropped if another process has changed it, so
+        what is written back builds on its work instead of erasing it. Anything
+        that reads shared state in order to change it belongs in this block.
+        Reentrant, also across store objects of this process.
+
+        Raises:
+            StoreBusyError: If another process does not finish in time.
+        """
+        self._lock.acquire(LOCK_TIMEOUT_SECONDS)
+        try:
+            # Unwritten changes of an open batch are never dropped: the lock has
+            # been held since they were made, so nobody else can have written.
+            if not self._catalog_dirty and self._catalog_signature != file_signature(self.config.catalog_path):
+                self._catalog = None
+            yield self
+        finally:
+            self._lock.release()
+
     def save_catalog(self) -> None:
         """Persist the catalog atomically (deferred while a :meth:`batch` is open)."""
         if self._batch_depth:
@@ -461,6 +471,7 @@ class MemoryStore:
         catalog = self.catalog
         catalog.updated_at = utc_now_iso()
         self.write_json(self.config.catalog_path, catalog.to_dict())
+        self._catalog_signature = file_signature(self.config.catalog_path)
         self._catalog_dirty = False
 
     @contextmanager
@@ -471,15 +482,17 @@ class MemoryStore:
         JSON file: writing it after each of thousands of leaves makes a bulk
         ingest quadratic. Inside ``with store.batch():`` the catalog is written
         once, on exit — files are still written one by one, so a crash leaves
-        a store that :meth:`rebuild_catalog` can always recover.
+        a store that :meth:`rebuild_catalog` can always recover. Other writers
+        wait until the block ends (see :meth:`exclusive`).
         """
-        self._batch_depth += 1
-        try:
-            yield self
-        finally:
-            self._batch_depth -= 1
-            if not self._batch_depth and self._catalog_dirty:
-                self.save_catalog()
+        with self.exclusive():
+            self._batch_depth += 1
+            try:
+                yield self
+            finally:
+                self._batch_depth -= 1
+                if not self._batch_depth and self._catalog_dirty:
+                    self.save_catalog()
 
     def leaves_by_source(self, source: str) -> List[CatalogEntry]:
         """Catalog entries of every leaf ingested from ``source``."""
@@ -495,17 +508,19 @@ class MemoryStore:
         never deleted — they are demoted to ``HISTORICAL`` instead. Parents that
         referenced the leaf are left as they are; rebuild the tree afterwards.
         """
-        entry = self.catalog.entries.pop(leaf_id, None)
-        if entry is None:
-            return False
-        self.absolute(entry.path).unlink(missing_ok=True)
-        self.save_catalog()
+        with self.exclusive():
+            entry = self.catalog.entries.pop(leaf_id, None)
+            if entry is None:
+                return False
+            self.absolute(entry.path).unlink(missing_ok=True)
+            self.save_catalog()
         return True
 
     def upsert_entry(self, entry: CatalogEntry) -> None:
         """Insert or update one catalog record and flush it to disk."""
-        self.catalog.entries[entry.id] = entry
-        self.save_catalog()
+        with self.exclusive():
+            self.catalog.entries[entry.id] = entry
+            self.save_catalog()
 
     def set_parent(self, child_id: str, parent_id: str) -> None:
         """Attach a child to its parent, updating both the file and the catalog.
@@ -514,19 +529,20 @@ class MemoryStore:
         an interrupted consolidation re-processes the group rather than
         orphaning it.
         """
-        entry = self.catalog.entries.get(child_id)
-        if entry is None:
-            raise NodeNotFoundError(f"{child_id!r} is not in the catalog")
-        if entry.kind is NodeKind.LEAF:
-            leaf = self.load_leaf(child_id)
-            leaf.parent_id = parent_id
-            self.save_leaf(leaf, index=False)
-        else:
-            node = self.load_node(child_id)
-            node.parent_id = parent_id
-            self.save_node(node, index=False)
-        entry.parent_id = parent_id
-        self.save_catalog()
+        with self.exclusive():
+            entry = self.catalog.entries.get(child_id)
+            if entry is None:
+                raise NodeNotFoundError(f"{child_id!r} is not in the catalog")
+            if entry.kind is NodeKind.LEAF:
+                leaf = self.load_leaf(child_id)
+                leaf.parent_id = parent_id
+                self.save_leaf(leaf, index=False)
+            else:
+                node = self.load_node(child_id)
+                node.parent_id = parent_id
+                self.save_node(node, index=False)
+            entry.parent_id = parent_id
+            self.save_catalog()
 
     def pending(self, layer: int) -> List[CatalogEntry]:
         """Catalog entries at ``layer`` that have no parent yet.
@@ -548,7 +564,7 @@ class MemoryStore:
         The files are the source of truth; the catalog is only an index. This
         makes the store recoverable after manual edits or a partial copy.
         """
-        with _FileLock(self.config.state_dir / "catalog.lock"):
+        with self.exclusive():
             catalog = Catalog()
             for path in self.iter_leaf_paths():
                 try:

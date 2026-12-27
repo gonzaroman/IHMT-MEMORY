@@ -348,23 +348,44 @@ def _json(text: Any) -> Dict[str, Any]:
 
 
 def read_opencode(database: Path, seen: Dict[str, int]) -> List[Tuple[TranscriptSlice, int]]:
-    """Read what is new in an opencode database: ``[(slice, newest message time), ...]``.
+    """Read what is new in an opencode database, whatever schema it uses.
+
+    opencode 1.18 stores sessions in ``session_v2`` / ``session_message``;
+    older versions used ``session`` / ``message`` / ``part``. The new layout is
+    preferred when present, so upgraded installations keep being captured.
 
     Args:
         database: Path of ``opencode.db``. Opened read-only.
         seen: Session id → creation time of the last message already captured.
 
-    Sub-agent sessions are skipped, like Claude Code's side chains, and so is an
-    assistant message still being produced — the next run takes it whole.
-
     Raises:
         sqlite3.Error: If the database cannot be read or has another layout.
     """
+    connection = sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True, timeout=2)
+    try:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    finally:
+        connection.close()
+    if not {"session_v2", "session_message"} <= tables:
+        return _read_opencode_legacy(database, seen)
+    slices = _read_opencode_v2(database, seen)
+    if {"session", "message", "part"} <= tables:
+        # Sessions opencode has not moved to the new tables (it copies the old ones over).
+        slices += _read_opencode_legacy(database, seen, skip_migrated=True)
+    return slices
+
+
+def _read_opencode_legacy(
+    database: Path, seen: Dict[str, int], *, skip_migrated: bool = False
+) -> List[Tuple[TranscriptSlice, int]]:
+    """Reader for opencode's original ``session`` / ``message`` / ``part`` tables."""
     slices: List[Tuple[TranscriptSlice, int]] = []
     connection = sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True, timeout=2)
     try:
         sessions = connection.execute(
-            "SELECT id, directory, title FROM session WHERE parent_id IS NULL ORDER BY time_created"
+            "SELECT id, directory, title FROM session WHERE parent_id IS NULL "
+            + ("AND id NOT IN (SELECT id FROM session_v2) " if skip_migrated else "")
+            + "ORDER BY time_created"
         ).fetchall()
         for session_id, directory, title in sessions:
             last = int(seen.get(session_id, 0))
@@ -397,6 +418,71 @@ def read_opencode(database: Path, seen: Dict[str, int]) -> List[Tuple[Transcript
                         action = describe_action(str(part.get("tool") or ""), state.get("input"))
                         if action:
                             actions.append(redact(action))
+                text = "\n".join(t for t in texts if t.strip())
+                text = clean_user_text(text) if role == "user" else text.strip()
+                newest = max(newest, int(created))
+                if not text and not actions:
+                    continue
+                turn = Turn(role=role, timestamp=_iso(created), text=redact(text), actions=actions)
+                previous = piece.turns[-1] if piece.turns else None
+                if previous is not None and previous.role == role == "assistant":
+                    previous.text = "\n".join(t for t in (previous.text, turn.text) if t)
+                    previous.actions.extend(turn.actions)
+                else:
+                    piece.turns.append(turn)
+            if newest > last:
+                slices.append((piece, newest))
+    finally:
+        connection.close()
+    return slices
+
+
+def _read_opencode_v2(database: Path, seen: Dict[str, int]) -> List[Tuple[TranscriptSlice, int]]:
+    """Reader for opencode 1.18: ``session_v2`` / ``session_message``.
+
+    Each message carries its role in ``type`` and its content in ``data``:
+    user turns as ``text``, assistant turns as a list of parts (``text``,
+    ``reasoning`` and ``tool``). Tool parts name the tool in ``name`` and keep
+    its arguments in ``state.input``.
+    """
+    slices: List[Tuple[TranscriptSlice, int]] = []
+    connection = sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True, timeout=2)
+    try:
+        sessions = connection.execute(
+            "SELECT id, directory, title FROM session_v2 WHERE parent_id IS NULL ORDER BY time_created"
+        ).fetchall()
+        for session_id, directory, title in sessions:
+            last = int(seen.get(session_id, 0))
+            piece = TranscriptSlice(session_id=session_id, cwd=directory or "", title=title or "", agent="opencode")
+            newest = last
+            messages = connection.execute(
+                "SELECT time_created, type, data FROM session_message "
+                "WHERE session_id = ? AND type IN ('user', 'assistant') AND time_created > ? "
+                "ORDER BY time_created, seq",
+                (session_id, last),
+            ).fetchall()
+            for created, role, data in messages:
+                message = _json(data)
+                times = message.get("time") if isinstance(message.get("time"), dict) else {}
+                if role == "assistant" and not times.get("completed") and not message.get("error"):
+                    break  # still being written
+                texts: List[str] = []
+                actions: List[str] = []
+                if role == "user":
+                    if isinstance(message.get("text"), str):
+                        texts.append(message["text"])
+                else:
+                    content = message.get("content")
+                    for part in content if isinstance(content, list) else []:
+                        if not isinstance(part, dict):
+                            continue
+                        if part.get("type") == "text" and isinstance(part.get("text"), str):
+                            texts.append(part["text"])
+                        elif part.get("type") == "tool":
+                            state = part.get("state") if isinstance(part.get("state"), dict) else {}
+                            action = describe_action(str(part.get("name") or ""), state.get("input"))
+                            if action:
+                                actions.append(redact(action))
                 text = "\n".join(t for t in texts if t.strip())
                 text = clean_user_text(text) if role == "user" else text.strip()
                 newest = max(newest, int(created))

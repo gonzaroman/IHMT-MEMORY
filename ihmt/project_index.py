@@ -34,6 +34,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .api import IHMT
 from .models import IHMTError
 from .semantic_navigator import SCOPES, looks_like_code, looks_like_test
+from .storage import MemoryStore, exclusive
 from .textutils import estimate_tokens, short_hash, slugify
 
 #: Text files worth indexing. Anything else (binaries, lock files, media) is skipped.
@@ -159,6 +160,11 @@ class ProjectIndex:
         name = f"{slugify(root.name, max_length=40) or 'project'}-{short_hash(str(root), 8)}"
         return cls(root, Path(cache_home).expanduser() / name)
 
+    @property
+    def store(self) -> MemoryStore:
+        """The index's own store."""
+        return self.memory.store
+
     # ----------------------------------------------------------------- manifest
     @property
     def _manifest_path(self) -> Path:
@@ -202,6 +208,7 @@ class ProjectIndex:
         return found, skipped, False
 
     # --------------------------------------------------------------------- sync
+    @exclusive
     def sync(self) -> SyncReport:
         """Bring the index in line with the files on disk. Cheap when nothing changed."""
         started = time.perf_counter()

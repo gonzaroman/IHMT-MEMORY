@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **IHMT (Infinite Hierarchical Memory Tree)** — a dependency-free Python framework giving an LLM
 structured long-term memory as a recursive tree of files, plus an MCP server exposing it as tools.
-Retrieval walks the tree (`≈ beam_width × log_B(n)` file reads) instead of scanning it.
+Retrieval walks the tree (at most `≈ beam_width × log_B(n)` file reads) instead of scanning it.
 
 ## Commands
 
@@ -48,7 +48,7 @@ leaf written with metadata → facts extracted → consolidation triggered. **Re
 leaves. `api.py` wires all five components into the `IHMT` facade that `main.py` and `mcp_server.py`
 both use — construct components through it rather than by hand.
 
-Five things that are load-bearing and not obvious from any single file:
+Things that are load-bearing and not obvious from any single file:
 
 **Chunking is two-phase.** Each splitter detects `Block`s (a syntactic unit, a paragraph, a dated
 entry) and `Chunker.pack()` merges consecutive blocks up to `target_tokens`. Cuts only ever happen
@@ -65,6 +65,18 @@ when `branch_factor` of them share a domain, `RecursiveSummarizer` fires a Summa
 parent is written to disk *before* children are stamped with `parent_id`, so an interrupted run
 re-processes a group instead of orphaning it. Preserve that ordering. Anything still unparented is
 referenced directly by the trunk, so nothing is ever unreachable from the root.
+
+**The word index covers what the tree cannot see.** `word_index.py` keeps every word of every leaf in
+`state/words.db` (derived, synced lazily by the first search, cleared by `rebuild()`), and the
+navigator rescores leaves by it. Queries of one or two words keep the tree's ranking, or "Luis" would be
+answered instead of asked about. Raise `INDEX_VERSION` if tokenizing changes. Project indexes do not
+use it.
+
+**Writers take turns.** Every agent session runs its own server on the same store. Code that reads
+shared state (catalog, facts, trunk, a leaf header) in order to change it must run inside
+`MemoryStore.exclusive()` (or the `@exclusive` decorator), which takes the lock in `locking.py` and
+drops the cached catalog if another process changed it. `batch()` includes it. Writing outside it loses
+other sessions' notes. `tests/test_concurrency.py` covers this.
 
 **The files are the source of truth; the catalog is a rebuildable index.** `rebuild_catalog()`
 reconstructs it by scanning leaf headers and node JSON. Consequently `initialize(force=True)`

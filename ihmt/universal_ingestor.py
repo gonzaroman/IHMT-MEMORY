@@ -26,7 +26,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence
 from .chunkers import Chunk, get_chunker, leading_date
 from .detectors import Detection, DomainDetector
 from .models import DataType, IHMTError, LeafStatus, MemoryLeaf, NodeNotFoundError, Span
-from .storage import MemoryStore
+from .storage import MemoryStore, exclusive
 from .textutils import (
     dedupe,
     estimate_tokens,
@@ -126,6 +126,7 @@ class UniversalIngestor:
         return self._summarizer
 
     # -------------------------------------------------------------- ingestion
+    @exclusive
     def ingest_text(
         self,
         text: str,

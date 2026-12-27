@@ -16,7 +16,12 @@ from typing import Any, Dict
 
 MEMORY_DIRNAME = "ihmt_memory"
 CONFIG_FILENAME = "ihmt.config.json"
+#: Format of leaves and nodes.
 SCHEMA_VERSION = 1
+#: Format of the configuration file. 2 (IHMT 1.4.1): ``beam_width`` went from 3 to 100.
+CONFIG_VERSION = 2
+#: The default every store created before config version 2 has written in its config.
+_OLD_DEFAULT_BEAM = 3
 
 
 @dataclass
@@ -32,7 +37,9 @@ class IHMTConfig:
             Never enforced by cutting a syntactic block in half.
         min_tokens: Chunks smaller than this are merged with their neighbour
             when the merge does not violate a block boundary.
-        beam_width: Branches kept alive per level during the tree descent.
+        beam_width: Branches kept alive per level during the tree descent. A
+            narrow beam loses memories: summaries hold a few keywords, so the
+            right branch often does not look like the best one.
         confidence_threshold: Minimum normalized score for an answer to be
             returned without asking the user for a clue.
         min_coverage: Fraction of the query's distinct terms the best leaf
@@ -56,7 +63,7 @@ class IHMTConfig:
     target_tokens: int = 2000
     max_tokens: int = 3000
     min_tokens: int = 120
-    beam_width: int = 3
+    beam_width: int = 100
     confidence_threshold: float = 0.45
     min_coverage: float = 0.3
     ambiguity_margin: float = 0.18
@@ -65,7 +72,7 @@ class IHMTConfig:
     summarizer_model: str = "claude-sonnet-5"
     excerpt_chars: int = 320
     code_chunk_mode: str = "pack"
-    schema_version: int = SCHEMA_VERSION
+    schema_version: int = CONFIG_VERSION
 
     # ------------------------------------------------------------------ paths
     @property
@@ -122,6 +129,12 @@ class IHMTConfig:
         """Build a config from a dict, ignoring unknown/legacy keys."""
         known = {f.name for f in fields(cls)} - {"base_dir"}
         kwargs = {k: v for k, v in data.items() if k in known}
+        if int(kwargs.get("schema_version") or 1) < CONFIG_VERSION:
+            # The file records every value, chosen or not: a 3 here is the old
+            # default, and keeping it would leave existing memories half blind.
+            if kwargs.get("beam_width") == _OLD_DEFAULT_BEAM:
+                del kwargs["beam_width"]
+            kwargs["schema_version"] = CONFIG_VERSION
         return cls(base_dir=Path(base_dir), **kwargs)
 
     def save(self) -> None:

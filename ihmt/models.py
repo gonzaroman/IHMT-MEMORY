@@ -75,6 +75,10 @@ class StoreNotInitializedError(IHMTError):
     """Raised when an operation targets a directory with no IHMT store."""
 
 
+class StoreBusyError(IHMTError):
+    """Raised when another process keeps writing to the store for too long."""
+
+
 class NodeNotFoundError(IHMTError):
     """Raised when an identifier does not resolve to a node on disk."""
 

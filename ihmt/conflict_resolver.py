@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, List, Optional, Pattern, Sequence, Tuple
 
 from .models import Contradiction, Fact, LeafStatus, MemoryLeaf, NodeNotFoundError
-from .storage import MemoryStore
+from .storage import MemoryStore, exclusive, file_signature
 from .textutils import (
     date_of,
     normalize,
@@ -101,12 +101,14 @@ class ConflictResolver:
         self.patterns: List[FactPattern] = list(patterns if patterns is not None else DEFAULT_PATTERNS)
         self.auto_flag_leaves = auto_flag_leaves
         self._facts: Optional[List[Fact]] = None
+        self._facts_signature: Optional[Tuple[int, int, int]] = None
 
     # ---------------------------------------------------------- persistence
     @property
     def facts(self) -> List[Fact]:
         """Every fact on the timeline, lazily loaded."""
         if self._facts is None:
+            self._facts_signature = file_signature(self.store.config.facts_path)
             if self.store.config.facts_path.exists():
                 payload = self.store.read_json(self.store.config.facts_path)
                 self._facts = [Fact.from_dict(item) for item in payload.get("facts", [])]
@@ -121,6 +123,7 @@ class ConflictResolver:
             self.store.config.facts_path,
             {"schema_version": 1, "updated_at": utc_now_iso(), "facts": [f.to_dict() for f in ordered]},
         )
+        self._facts_signature = file_signature(self.store.config.facts_path)
 
     def reload(self) -> None:
         """Drop the cached timeline so the next read comes from disk.
@@ -134,6 +137,7 @@ class ConflictResolver:
         self.patterns.append(pattern)
 
     # -------------------------------------------------------------- recording
+    @exclusive
     def record_fact(
         self,
         subject: str,
@@ -171,6 +175,8 @@ class ConflictResolver:
         )
         fact.fact_id = f"F-{short_hash(f'{fact.key}|{normalize(fact.value)}|{fact.timestamp}', 10)}"
 
+        if self._facts_signature != file_signature(self.store.config.facts_path):
+            self.reload()  # another process has added to the timeline
         existing = {f.fact_id for f in self.facts}
         if fact.fact_id in existing:
             # Re-ingesting the same material must not duplicate the timeline.
@@ -389,6 +395,7 @@ class ConflictResolver:
                 found.append(str(item["leaf_id"]))
         return list(dict.fromkeys(found))
 
+    @exclusive
     def supersede_leaf(self, old_leaf_id: str, new_leaf_id: str) -> str:
         """Record that ``new_leaf_id`` corrects ``old_leaf_id``; return the notice.
 
@@ -430,6 +437,7 @@ class ConflictResolver:
             "fact_count": len(self.facts),
         }
 
+    @exclusive
     def rebuild(self) -> int:
         """Re-extract every fact from every leaf on disk.
 

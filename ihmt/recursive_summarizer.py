@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from .models import BranchNode, ChildRef, DomainEntry, NodeKind, NodeNotFoundError, RootIndex, TimeRange
-from .storage import CatalogEntry, MemoryStore
+from .storage import CatalogEntry, MemoryStore, exclusive
 from .summarizers import SummarizerBackend, SummaryInput, get_summarizer
 from .textutils import dedupe, short_hash, slugify, timestamp_sort_key, truncate, utc_now_iso
 
@@ -90,6 +90,7 @@ class RecursiveSummarizer:
         self.backend = backend or get_summarizer(store.config)
 
     # ------------------------------------------------------------------- api
+    @exclusive
     def consolidate(self, *, force: bool = False) -> ConsolidationReport:
         """Propagate summaries upward until the tree converges.
 
@@ -236,6 +237,7 @@ class RecursiveSummarizer:
         )
 
     # ------------------------------------------------------------------ trunk
+    @exclusive
     def rebuild_root(self) -> RootIndex:
         """Rewrite ``root.json`` from the current state of the tree.
 
