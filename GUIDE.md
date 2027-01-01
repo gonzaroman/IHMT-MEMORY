@@ -187,15 +187,15 @@ To install them yourself instead:
 |---|---|---|
 | **macOS** | `brew install python`, the installer from [python.org](https://www.python.org/downloads/), or `uv python install 3.12` | `xcode-select --install` (Apple's window), or `brew install git` |
 | **Linux** | your package manager (`sudo apt install python3`, check it is 3.10+), or uv | `sudo apt install git` / `sudo dnf install git` |
-| **Windows** *(untested)* | [python.org](https://www.python.org/downloads/), or uv | `winget install --id Git.Git -e` |
+| **Windows** | [python.org](https://www.python.org/downloads/), or uv | `winget install --id Git.Git -e` |
 
 > **Mac users:** the `python3` that ships with macOS is **3.9**, too old for IHMT, even on recent
 > macOS versions. If `python3 --version` says 3.9, install a newer one as above; it does not replace
 > or break the system one.
 
-Operating systems: **tested on macOS and on Linux** (Ubuntu 24.04, including the assisted
-installation). **Windows:** the instructions are included — PowerShell variants in `INSTALL.md`, and
-the versions marked *(Windows, untested)* in this guide — but it has **not been tested** yet.
+Operating systems: **tested on macOS, Linux** (Ubuntu 24.04, including the assisted installation)
+**and Windows**. On Windows, use the PowerShell variants: they are in `INSTALL.md`, and marked
+*(Windows)* in this guide.
 
 > **Linux users:** on Debian and Ubuntu, `python3 -m venv` fails until the `python3-venv` package is
 > installed (`ensurepip is not available`). The assisted installation works around it without
@@ -305,7 +305,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements-mcp.txt
 ```
 
-*(Windows, untested)*
+*(Windows)*
 
 ```powershell
 py -m venv .venv
@@ -349,7 +349,7 @@ What each part means:
 - `--` — everything after it is the command that starts the server: the venv's Python and
   `mcp_server.py`, both as absolute paths (`$PWD` expands to them).
 
-*(Windows, untested)*
+*(Windows)*
 
 ```powershell
 claude mcp add ihmt-memory -s user -e IHMT_HOME="$HOME\.ihmt" -- "$PWD\.venv\Scripts\python.exe" "$PWD\mcp_server.py"
@@ -621,7 +621,7 @@ Paste the entry inside an `"mcp"` block, so the whole file looks like this:
 No approval setting is needed: opencode lets MCP tools run by default. (If you have restricted tools
 through opencode's `permission` settings, allow `ihmt-memory_*`.)
 
-*(Windows, untested: the Python is `.venv\Scripts\python.exe`; inside the JSON, write paths with
+*(Windows: the Python is `.venv\Scripts\python.exe`; inside the JSON, write paths with
 `/` or with doubled backslashes, `\\`.)*
 
 **4. Check it.**

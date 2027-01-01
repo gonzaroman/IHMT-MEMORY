@@ -23,8 +23,7 @@ and add usage instructions to your instruction file.
 
 **Operating system.** The commands below are for macOS and Linux (bash/zsh). **On Windows, use
 PowerShell and the blocks marked *Windows*** instead of the bash ones; where this file says `~`, it
-means `%USERPROFILE%` (for example `C:\Users\alice`). macOS and Linux are tested; Windows is not
-yet.
+means `%USERPROFILE%` (for example `C:\Users\alice`). All three are tested.
 
 ## 0. Rules
 
@@ -60,7 +59,7 @@ git --version
 curl --version | head -1
 ```
 
-*Windows (PowerShell, untested):*
+*Windows (PowerShell):*
 
 ```powershell
 foreach ($cmd in @('py -3', 'python', 'python3')) {
@@ -99,7 +98,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh        # prints where it install
 ~/.local/bin/uv python find 3.12                        # prints the new interpreter: that is <PY>
 ```
 
-*Windows (PowerShell, untested):*
+*Windows (PowerShell):*
 
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
@@ -116,7 +115,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 - *Linux:* it needs the administrator password, so give the user the command for their system to
   run themselves — `sudo apt install git` (Debian/Ubuntu) or `sudo dnf install git` (Fedora) — and
   wait for them.
-- *Windows (untested):* `winget install --id Git.Git -e`, then open a new terminal.
+- *Windows:* `winget install --id Git.Git -e`, then open a new terminal.
 
 **curl** is present on macOS, Windows 10+ and nearly every Linux; if it is missing, ask the user to
 install it with their system's package manager.
@@ -237,7 +236,7 @@ rm -rf .venv
 
 (The alternative is for the user to run `sudo apt install python3-venv` themselves.)
 
-*Windows (PowerShell, untested):*
+*Windows (PowerShell):*
 
 ```powershell
 cd <REPO>
