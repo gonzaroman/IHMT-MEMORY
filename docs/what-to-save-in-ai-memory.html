@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What to Save in an AI Agent&#x27;s Memory (and What Not to)</title>
+<meta name="description" content="A memory is only as good as its notes. What an AI agent should remember, what it shouldn&#x27;t, and how to write notes that still make sense in six months.">
+<link rel="canonical" href="https://gonzaroman.github.io/IHMT-MEMORY/what-to-save-in-ai-memory.html">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="IHMT Memory">
+<meta property="og:title" content="What to Save in an AI Agent&#x27;s Memory (and What Not to)">
+<meta property="og:description" content="A memory is only as good as its notes. What an AI agent should remember, what it shouldn&#x27;t, and how to write notes that still make sense in six months.">
+<meta property="og:url" content="https://gonzaroman.github.io/IHMT-MEMORY/what-to-save-in-ai-memory.html">
+<meta property="og:image" content="https://gonzaroman.github.io/IHMT-MEMORY/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "What to save in an AI agent's memory, and what to leave out", "description": "A memory is only as good as its notes. What an AI agent should remember, what it shouldn't, and how to write notes that still make sense in six months.", "url": "https://gonzaroman.github.io/IHMT-MEMORY/what-to-save-in-ai-memory.html", "mainEntityOfPage": "https://gonzaroman.github.io/IHMT-MEMORY/what-to-save-in-ai-memory.html", "inLanguage": "en", "datePublished": "2027-01-01", "dateModified": "2027-01-01", "image": "https://gonzaroman.github.io/IHMT-MEMORY/social-preview.png", "author": {"@type": "Organization", "name": "IHMT Memory", "url": "https://gonzaroman.github.io/IHMT-MEMORY/"}, "publisher": {"@type": "Organization", "name": "IHMT Memory", "url": "https://gonzaroman.github.io/IHMT-MEMORY/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "IHMT Memory", "item": "https://gonzaroman.github.io/IHMT-MEMORY/"}, {"@type": "ListItem", "position": 2, "name": "What to save in an AI's memory", "item": "https://gonzaroman.github.io/IHMT-MEMORY/what-to-save-in-ai-memory.html"}]}]}</script>
+<style>:root{color-scheme:light dark;--bg:#f7f8f5;--ink:#17211d;--soft:#55635c;--alt:#e9ede6;--line:#ccd4cb;--link:#0b6b57;--btn:#17211d;--btnink:#f7f8f5;--term:#14201b;--r:6px;--ir:10px;--hw:600;--track:-.018em;--body:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;--head:ui-serif,"New York","Iowan Old Style",Georgia,serif;--new:#d8efe2;--old:#f6dfd2}
+@media(prefers-color-scheme:dark){:root{--bg:#101713;--ink:#ecf2ec;--soft:#a3b2a8;--alt:#18221d;--line:#314039;--link:#6fd0b2;--btn:#ecf2ec;--btnink:#101713;--term:#0a100d;--new:#1d4435;--old:#51301f}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 var(--body)}
+.w{width:min(1120px,100% - 48px);margin-inline:auto}a{color:var(--link)}img{display:block;max-width:100%;height:auto}
+:focus-visible{outline:3px solid var(--link);outline-offset:3px;border-radius:6px}
+h1,h2,h3{font-family:var(--head);line-height:1.1;letter-spacing:var(--track);text-wrap:balance;margin:0}p{margin:0;text-wrap:pretty}
+h1{font-size:clamp(2.6rem,7vw,5.2rem);font-weight:var(--hw);line-height:1.02}h2{font-size:clamp(1.7rem,3.4vw,2.5rem);font-weight:var(--hw)}
+nav{display:flex;align-items:center;gap:24px;padding:18px 0;font-size:16px;position:relative;z-index:2}nav a{color:inherit;text-decoration:none}nav a:hover{text-decoration:underline}
+nav .n{display:flex;align-items:center;gap:10px;font-weight:700;margin-right:auto}nav .n img{border-radius:8px}
+.lead{font-size:clamp(1.1rem,1.9vw,1.35rem);line-height:1.5;color:var(--soft);max-width:36em;margin:22px 0 28px}
+.b{display:inline-block;padding:13px 24px;border-radius:var(--r);font-weight:650;text-decoration:none;border:2px solid var(--btn)}
+.b.f{background:var(--btn);color:var(--btnink)}.b.f:hover{filter:brightness(1.12)}.b.o{color:var(--ink);border-color:var(--line)}.b.o:hover{border-color:var(--link)}
+.acts{display:flex;flex-wrap:wrap;gap:12px}.fine{font-size:15px;color:var(--soft);margin-top:16px}
+section{padding:clamp(52px,8vw,100px) 0}.alt{background:var(--alt)}.big{max-width:19em}.big+p{color:var(--soft);font-size:1.15rem;max-width:38em;margin-top:20px}
+.row{display:grid;grid-template-columns:5fr 7fr;gap:clamp(28px,5vw,72px);align-items:center;padding:clamp(28px,4vw,52px) 0}.row>div{min-width:0}.row p{color:var(--soft);margin-top:14px}
+.row.r{grid-template-columns:7fr 5fr}.row.r>div:first-child{order:2}.row h2{font-size:clamp(1.5rem,2.7vw,2.05rem)}
+.pic img{border-radius:var(--ir);margin-inline:auto}.pic.sh img{box-shadow:0 0 0 1px var(--line),0 18px 50px rgba(0,0,0,.18)}.pic.duo{display:flex;gap:18px;justify-content:center}.pic.duo img{width:min(46%,250px);margin:0}
+.pic:not(.duo) img.p{max-width:min(100%,300px)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:36px;margin-top:40px}.tiles h3{font-size:1.2rem}.tiles p{color:var(--soft);margin-top:8px}.tiles a{font-family:var(--head);font-weight:700;font-size:1.2rem;line-height:1.3}
+.steps{list-style:none;counter-reset:s;margin:40px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:36px}.steps li{counter-increment:s;border-top:4px solid var(--link);padding-top:18px}.steps h3{font-size:1.2rem}.steps h3:before{content:counter(s) ". "}.steps p{color:var(--soft);margin-top:8px}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}p code,li code,dd code{font-size:.88em;background:var(--alt);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}.alt p code,.alt li code{background:var(--bg)}
+pre{background:var(--term);color:#e4e9f2;border-radius:12px;padding:18px;overflow-x:auto;font-size:14px;line-height:1.6;margin:18px 0 0}.after{margin-top:20px;color:var(--soft)}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:38px clamp(32px,5vw,72px);margin:38px 0 0}dt{font-weight:700;font-size:1.12rem;line-height:1.3}dd{margin:10px 0 0;color:var(--soft)}
+footer{border-top:1px solid var(--line);padding:32px 0 48px;font-size:15px;color:var(--soft)}footer p{margin-bottom:14px}footer .l a{margin-right:22px}.fam{columns:2;gap:40px;list-style:none;padding:0;margin:10px 0 24px}.fam li{margin-bottom:6px;break-inside:avoid}
+article,.end{width:min(720px,100% - 48px);margin-inline:auto}article{padding:clamp(28px,5vw,64px) 0}article h1{font-size:clamp(2rem,5vw,3.1rem);line-height:1.08}
+article h2{font-size:clamp(1.35rem,2.6vw,1.7rem);margin-top:48px}article p,article ul,article ol{margin-top:16px}article .lead{margin:20px 0 0}article ol,article ul{padding-left:1.4em}article li{margin-top:8px}article li::marker{color:var(--link);font-weight:700}
+article h3{margin-top:34px;font-size:1.2rem}
+article img{margin:28px auto 0;border-radius:var(--ir);box-shadow:0 0 0 1px var(--line),0 14px 40px rgba(0,0,0,.16)}article img.p{max-width:270px}
+.get{background:var(--alt);border-radius:16px;padding:clamp(24px,4vw,36px)}.get h2{font-size:1.45rem}.get>p{color:var(--soft);margin:10px 0 20px}.get .fine{margin:14px 0 0}.more{padding:40px 0 64px}.more h2{font-size:1.25rem}.more ul{padding-left:1.2em}.more li{margin-top:8px}
+.quick{display:flex;align-items:center;gap:16px;margin-top:28px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--alt)}article .quick p{margin:0;flex:1;font-size:16px;line-height:1.45}article .quick img{margin:0;box-shadow:none;border-radius:10px;flex:none}.quick .b{padding:10px 18px;font-size:16px;white-space:nowrap}
+.vid{display:block;position:relative;margin-top:36px;border-radius:16px;overflow:hidden;aspect-ratio:16/9;background:#000}.vid img,.vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}.vid svg{position:absolute;inset:0;margin:auto;width:clamp(64px,9vw,104px);transition:transform .2s}.vid:hover svg{transform:scale(1.07)}
+@media(max-width:560px){.quick{flex-wrap:wrap}.quick .b{width:100%;text-align:center}}
+@media(max-width:760px){.row,.row.r,.tiles,.steps,dl{grid-template-columns:1fr}.row.r>div:first-child{order:0}.fam{columns:1}nav{gap:16px}.b{padding:12px 18px}}
+.hero header{padding:clamp(28px,5vw,72px) 0 clamp(36px,5vw,60px)}.talk{display:grid;grid-template-columns:1fr 1fr 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--alt)}
+.talk>div{padding:24px 26px 30px}.talk>div+div{border-left:1px solid var(--line)}.talk h2{font:650 15px/1.4 var(--body);letter-spacing:0;color:var(--soft);margin-bottom:18px}.talk p{font:15px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;margin-bottom:14px}.talk .u:before{content:"> ";color:var(--link);font-weight:700}.talk .a{color:var(--soft)}
+.talk mark{background:var(--new);color:inherit;padding:1px 4px;border-radius:4px}.talk s{background:var(--old);padding:1px 4px;border-radius:4px;text-decoration-thickness:1px}.cap{font-size:15px;color:var(--soft);margin-top:14px}
+.tree{font:15px/1.75 ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:var(--term);color:#dbe7e0;border-radius:12px;padding:24px;overflow-x:auto;white-space:pre}.tree b{color:#7fe0c0;font-weight:600}.tree i{color:#8fa39a;font-style:normal}
+@media(max-width:760px){.talk{grid-template-columns:1fr}.talk>div+div{border-left:0;border-top:1px solid var(--line)}}</style>
+</head>
+<body>
+<div class="w"><nav><a class="n" href="./"><img src="icon.png" width="34" height="34" alt="">IHMT Memory</a><a href="https://github.com/gonzaroman/IHMT-MEMORY">GitHub</a><a href="./#install">Install</a></nav></div>
+<main><article><h1>What to save in an AI agent&#x27;s memory, and what to leave out</h1>
+<p class="lead">When an agent has a memory and still gets things wrong, the problem is often in the notes: too many, too vague or out of date. A good note answers a question you'll really ask, and makes sense on its own months later.</p>
+<div class="quick"><img src="icon.png" width="48" height="48" alt=""><p><b>IHMT Memory</b> gives Claude Code, Codex and opencode one long-term memory. Free, and stored on your computer.</p><a class="b f" href="https://gonzaroman.github.io/IHMT-MEMORY/#install">Install it</a></div>
+<h2>What's worth saving</h2>
+<ul><li><b>Decisions, with the reason.</b> Without the reason, in six months nobody knows if the decision still makes sense.</li><li><b>Corrections.</b> If you had to correct your agent, save it, or you'll correct it again next week.</li><li><b>How your things are set up.</b> Which server does what, where the backups are, which version you can't update yet.</li><li><b>How you like to work.</b> Short answers, small commits, always ask before publishing.</li><li><b>Procedures that took effort.</b> The five steps that finally worked, in order.</li><li><b>What didn't work.</b> It saves your agent from suggesting the same dead end.</li></ul>
+<h2>What to leave out</h2>
+<ul><li><b>Passwords, keys and tokens.</b> Never. Save where they are, not what they are.</li><li><b>What the code already says.</b> The code changes and the note doesn't.</li><li><b>Progress.</b> “Halfway through the login page” is out of date tomorrow.</li><li><b>Other people's private details</b> that you don't need.</li></ul>
+<h2>Bad note, good note</h2>
+<p><b>Bad:</b> “Changed the database.”<br><b>Good:</b> “2027-01-01: the shop moved from SQLite to PostgreSQL 17, because two people editing at once locked the file.”</p>
+<p><b>Bad:</b> “The client doesn't like it.”<br><b>Good:</b> “2027-01-01: the client of the bakery website rejected the dark design. They want light backgrounds and large photos.”</p>
+<p><b>Bad:</b> “Use the other script.”<br><b>Good:</b> “To publish the blog, use deploy.sh and not publish.sh, which skips the images.”</p>
+<h2>Four rules for writing them</h2>
+<ol><li><b>Start with the date</b> if the fact can change.</li><li><b>Name things.</b> “The project” or “that server” mean nothing in another conversation.</li><li><b>One subject per note.</b> It's easier to find, and to correct.</li><li><b>Use the words you'd search for.</b> Many memories match words. If you'll ask about “invoices”, don't write only “billing”.</li></ol>
+<h2>When something changes</h2>
+<p>Don't just save the new fact. Say that it replaces the old one: “We've moved to PostgreSQL 17, correct what you had”. Otherwise both stay there, and the agent may pick the wrong one. <a href="./">IHMT Memory</a> keeps the old note as history, marks it as outdated and answers with the current one.</p>
+<h2>Rules go somewhere else</h2>
+<p>If something must be obeyed in every session, don't leave it to a search. Put it in your agent's instructions file, <code>CLAUDE.md</code> or <code>AGENTS.md</code>. The memory is for what matters only sometimes.</p>
+<h2>A message you can copy</h2>
+<p>At the end of a good session, paste this:</p>
+<pre tabindex="0" style="white-space:pre-wrap">Before we finish, save to memory what will still be useful in six months: decisions and their reasons, corrections I made and anything about my setup. Start each note with the date. Skip progress, passwords and what the code already says. Show me the notes.</pre>
+<p>Read what it shows you. It takes a minute, and it's the best way to keep the memory clean.</p>
+</article>
+<div class="end"><aside class="get"><h2>Give your agent a memory</h2><p>IHMT Memory is free, and everything stays on your computer.</p><div class="acts"><a class="b f" href="https://gonzaroman.github.io/IHMT-MEMORY/#install">Install it</a><a class="b o" href="./">See how it works</a></div><p class="fine">Free and open source. Tested on macOS and Linux. Python 3.10 or later.</p></aside>
+<div class="more"><h2>More guides</h2><ul><li><a href="claude-code-long-term-memory.html">How to give Claude Code long-term memory</a></li><li><a href="share-memory-between-ai-coding-agents.html">How to share memory between AI coding agents</a></li><li><a href="how-to-make-ai-remember.html">How to make AI remember everything</a></li><li><a href="multi-agent-shared-memory.html">How shared memory between AI agents works</a></li><li><a href="codex-long-term-memory.html">How to give Codex long-term memory</a></li><li><a href="continue-claude-code-session.html">How to pick up where you left off in Claude Code</a></li></ul></div></div></main>
+<footer><div class="w"><p class="l"><a href="https://github.com/gonzaroman/IHMT-MEMORY">GitHub</a><a href="https://github.com/gonzaroman/IHMT-MEMORY/issues">Report a problem</a><a href="https://github.com/gonzaroman/IHMT-MEMORY/blob/main/LICENSE">MIT license</a></p>
+<p>More free, open source apps by the same author:</p><ul class="fam"><li><a href="https://gonzaroman.github.io/ConnectAndroidMac/">CableToMac</a>: Connect an Android phone to a Mac</li><li><a href="https://gonzaroman.github.io/magic-middle-click/">Magic Middle Click</a>: Middle click for the Magic Mouse</li><li><a href="https://gonzaroman.github.io/RainDesktop/">RainDesktop</a>: Rain behind your Mac&#x27;s windows</li><li><a href="https://gonzaroman.github.io/acornix/">Acornix</a>: AI app builder and shortcuts for Android</li><li><a href="https://gonzaroman.github.io/superinstall/">SuperInstall</a>: Install any app package on Linux</li></ul><p>IHMT Memory is an independent project, not affiliated with the makers of the agents it works with. Their names are trademarks of their owners.</p></div></footer>
+</body>
+</html>
