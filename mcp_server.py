@@ -110,7 +110,7 @@ In a codebase prefer `project_map`, `find_code` and `read_file` (answers
 server = _Server(
     name="ihmt-memory",
     instructions=SERVER_INSTRUCTIONS,
-    version="1.4.1",
+    version="1.4.2",
 )
 
 _memory: Optional[IHMT] = None
