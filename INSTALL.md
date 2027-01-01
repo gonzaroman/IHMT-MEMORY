@@ -263,6 +263,53 @@ forward slashes.
   another folder. It keeps the memory apart from the code, so updating or reinstalling IHMT
   never touches it. Create it with `mkdir -p`; the server creates `ihmt_memory/` inside on first use.
 
+### Ask the user four things
+
+These choices are **the user's, not yours**. Ask them **in one message, in the user's language**, before
+step 5, and wait for the answer. For each one give the options, what each changes for them, which one
+you recommend and why. Use plain words: they may not know what MCP or a configuration file is. Say
+that they can answer "the recommended ones" to all four, and change any of them later by asking you.
+
+Skip a question that does not apply or is already settled (an existing installation, instructions that
+are already there), and say so. If nobody can answer (a non-interactive run), leave permissions and
+the agent's own memory as they are, use the defaults for the rest, and list all four in the summary.
+
+**1. Which memory should I use?** Only if your agent has a memory of its own that is on. Claude Code
+does (*auto memory*, on by default); Codex has one that is off by default. Check yours.
+
+| Option | What happens |
+|---|---|
+| **IHMT only** (recommended) | One place to search and to correct, for all their projects and agents. What the agent's own memory already holds is kept and can still be read; new things go to IHMT |
+| **Both** | The agent's own notes load by themselves when a session starts, without a search. But other agents cannot see them, the same fact can end up in two places, and correcting one does not correct the other, so an old answer can come back |
+| **The agent's own; IHMT only when asked** | Nothing changes in how they work today. IHMT stays nearly empty unless they say "save this in IHMT", so other agents will know little |
+
+**2. May I use the memory without asking each time?**
+
+| Option | What happens |
+|---|---|
+| **Yes, search and save** (recommended) | Memory works without interruptions. The agent can write notes without showing them first; they are text files the user can read, and a correction never deletes the old note. It covers only the three memory tools, not reading project files |
+| **Search yes, ask before saving** | They approve every note. More control, more interruptions, and a note they do not approve is not saved |
+| **Always ask** | Most control. Questions get interrupted too, and where nobody can answer the prompt the memory does not work |
+
+**3. When should I save?**
+
+| Option | What happens |
+|---|---|
+| **On my own** (recommended) | The agent saves decisions, preferences and corrections as they come up, and checks again before leaving a topic. They will find notes they did not ask for. It can still miss things |
+| **Only when you ask** | Nothing is noted unless they say so. What they forget to ask for does not become a note |
+
+**4. Should IHMT also keep a searchable copy of your conversations?** It is how something nobody saved
+can still be found.
+
+| Option | What happens |
+|---|---|
+| **Yes** (recommended; the default) | When a session starts, the text of earlier sessions in Claude Code, Codex and opencode is copied to the memory folder, **including the ones from before today**. It stays on this computer. Anything that looks like a key or password is hidden, but no filter is perfect |
+| **No** | Less of their text on disk. What was not saved as a note cannot be found through IHMT |
+
+If they work with confidential material, say that "No" may suit them better in question 4.
+
+Use the answers in steps 5 and 6.
+
 ## 5. Register the server with the agent you are
 
 Use the section for **your** agent only. If your configuration already has an `ihmt-memory` entry with
@@ -270,6 +317,10 @@ exactly these values, leave it as it is.
 
 The three values are always the same: run `<PYTHON>` with the argument `<SERVER>`, with the
 environment variable `IHMT_HOME=<HOME_DIR>`. Name the server `ihmt-memory`.
+
+If the user said **no to question 4**, add a second variable, `IHMT_CAPTURE=0`, next to `IHMT_HOME`. Do
+it now and not later: the first start already copies the earlier sessions. Every agent that uses this
+memory needs it, because any of them copies the sessions of all.
 
 ### Claude Code (tested)
 
@@ -281,7 +332,31 @@ claude mcp list
 
 - Only remove an existing entry if it points somewhere else.
 - The server name **must come before `-e`**: `-e` accepts several values and would swallow the name.
+- No to question 4: add `-e IHMT_CAPTURE=0` after the other `-e`.
 - Expected in `claude mcp list`: `ihmt-memory: … - ✔ Connected`.
+  `Not checked (folder not trusted…)` is not an error: the folder you are in has not been trusted in
+  Claude Code yet. Run it again from a folder the user already works in.
+
+**Permissions (question 2).** Claude Code asks before using these tools unless they are allowed. Back up
+`~/.claude/settings.json` and **merge** the rules into `permissions.allow`, keeping everything else
+(create the file if it does not exist):
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "mcp__ihmt-memory__search_memory",
+      "mcp__ihmt-memory__save_memory",
+      "mcp__ihmt-memory__mark_outdated"
+    ]
+  }
+}
+```
+
+*Search yes, ask before saving:* only the first rule. *Always ask:* change nothing. Do not add the other
+tools (`read_file`, `find_code`…): they read files, and that is not what the user agreed to. If you are
+not allowed to edit this file, do not look for a way around it: give the user the rules and tell them to
+add them with `/permissions`.
 
 ### Codex (tested)
 
@@ -292,8 +367,9 @@ The `codex` command may not be on the PATH. On macOS it ships inside the ChatGPT
 codex mcp add ihmt-memory --env IHMT_HOME="<HOME_DIR>" -- "<PYTHON>" "<SERVER>"
 ```
 
-Then back up `~/.codex/config.toml` and add `default_tools_approval_mode = "approve"` to the
-server's **main** table: directly under `[mcp_servers.ihmt-memory]`, **above** the
+Then, if the user said **yes to question 2** (tell them that in Codex this line covers all nine tools of
+the server, including the ones that read project files), back up `~/.codex/config.toml` and add
+`default_tools_approval_mode = "approve"` to the server's **main** table: directly under `[mcp_servers.ihmt-memory]`, **above** the
 `[mcp_servers.ihmt-memory.env]` table. It must not end up inside the `env` table:
 
 ```toml
@@ -329,7 +405,9 @@ If neither file exists, create `~/.config/opencode/opencode.json` containing
 `{"$schema": "https://opencode.ai/config.json", "mcp": { …the entry above… }}`.
 
 `command` is a list, and the variable goes under `environment` (not `env`). No approval setting is
-needed. Verify with `opencode mcp list`: `✓ ihmt-memory connected`.
+needed to use it without interruptions. If in question 2 they chose to be asked, merge
+`"ihmt-memory_save_memory": "ask"` into the file's `"permission"` object (or `"ihmt-memory_*": "ask"`
+to be asked always). Verify with `opencode mcp list`: `✓ ihmt-memory connected`.
 
 ### Other agents (from their official docs, not tested by us yet)
 
@@ -384,6 +462,32 @@ global instruction file:
 - **Skip this step** if the file already mentions `search_memory` or IHMT: the user already has
   instructions, and a second copy would duplicate or contradict them.
 
+### The text for each answer
+
+The template carries the recommended answers. If the user chose something else, change it **in the copy
+you add**, never in `<REPO>`:
+
+- **Question 1, both:** replace the *One memory* paragraph with:
+
+  ```markdown
+  **Two memories:** your own built-in memory is for notes about working in this project; IHMT is for
+  everything that matters in other projects or to other agents. Do not save the same fact in both. When
+  I correct something, correct it wherever it is.
+  ```
+
+- **Question 1, the agent's own:** replace the *One memory* paragraph with the text below, and remove
+  the *Save what lasts* and *Before we leave a topic* paragraphs:
+
+  ```markdown
+  **Which memory:** use your own built-in memory as usual. Save in IHMT only when I ask for it; search it
+  when your own memory does not have the answer. If I correct something saved in IHMT, pass `replaces`
+  with a few words describing the old memory.
+  ```
+
+- **Question 1 does not apply** (no memory of its own): keep the template as it is; it does no harm.
+- **Question 3, only when asked:** replace "without waiting to be asked" with "only when I ask you to",
+  and remove the *Before we leave a topic* paragraph.
+
 ## 7. Check that it works
 
 The tools usually appear only in a **new** session (or after reloading the MCP servers, or after
@@ -405,13 +509,14 @@ Finish with a short summary that includes:
    reused one, say explicitly whether you updated its code, and if not, why (for example: "not
    updated: it is not a git clone of the repository"); where the code is (`<REPO>`) and where the memory lives
    (`<HOME_DIR>`); the files you changed and their `.bak-ihmt` backups.
-2. **The one thing they must do now:** start a new session, reload the MCP servers, or restart the
+2. **What they chose** in the four questions of step 4, and that they can change any of it by asking you.
+3. **The one thing they must do now:** start a new session, reload the MCP servers, or restart the
    app, so the memory tools load.
-3. **How to try it:** say "remember that my favourite editor is …", then in a new session ask
+4. **How to try it:** say "remember that my favourite editor is …", then in a new session ask
    "what is my favourite editor?". If you reused an existing memory, suggest asking about something
    they told another agent before.
-4. **Other agents:** "To use this memory from another agent, paste the same prompt there; it will
+5. **Other agents:** "To use this memory from another agent, paste the same prompt there; it will
    reuse this installation and memory."
-5. **Their memory is portable:** it is the folder `<HOME_DIR>`. To take it to another computer, copy
+6. **Their memory is portable:** it is the folder `<HOME_DIR>`. To take it to another computer, copy
    that folder and install IHMT there with the same `IHMT_HOME`. To back it up, copy the folder.
-6. **Where to learn more:** `<REPO>/GUIDE.md`.
+7. **Where to learn more:** `<REPO>/GUIDE.md`.

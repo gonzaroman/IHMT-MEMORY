@@ -434,17 +434,35 @@ wording. Not for general knowledge or what the code already says. If the notes h
 - `OUTDATED:`: always tell me what changed; never treat the old version as current.
 - `NOT FOUND`: say you do not have it; the entries it lists are stray matches.
 
-**Save what lasts** with `save_memory`, once it is decided: decisions and why, my setup, how I want
-you to work, people, projects, procedures, and above all corrections — pass `replaces` with a few
-words describing the old memory ("RainDesktop version 1.3") so it is flagged OUTDATED; if several
+**Save what lasts** with `save_memory`, without waiting to be asked: decisions and why, my setup, how
+I want you to work, people, projects, procedures, and above all corrections — pass `replaces` with a
+few words describing the old memory ("RainDesktop version 1.3") so it is flagged OUTDATED; if several
 candidates are listed, pick with `mark_outdated`. "Remember this" means `save_memory`.
+
+**Before we leave a topic**, check whether something worth keeping is still unsaved, including useful
+research and ideas we have not decided on yet (say in the note that they are undecided).
 
 Write entries that stand alone six months from now, and **start with the date** when the fact belongs
 to one: "2026-09-10: prefers stdlib unittest to avoid adding dependencies".
 
 **Never save** passwords, keys or tokens, passing chatter, what the repository already records, or
 sensitive personal data I did not ask you to keep. When in doubt, ask me.
+
+**One memory:** save in IHMT, not in your own built-in memory (such as Claude Code's auto memory), so
+the two do not drift apart. Leave what is already there as it is.
 ```
+
+**Three things in that block are your choice.** The assisted installation asks you about them; by hand,
+edit the block:
+
+| Choice | What the block says | If you prefer something else |
+|---|---|---|
+| **Which memory** | IHMT only. One place to look and correct, shared by all your agents | To use both, replace the *One memory* paragraph: Claude's own notes load by themselves at the start of each session, but they belong to one project, other agents cannot see them, and a correction made in one memory does not reach the other. The text for each option is in [INSTALL.md](INSTALL.md#the-text-for-each-answer) |
+| **When to save** | On its own, and again before leaving a topic | "Only when I ask": fewer notes and nothing you did not choose, but what you forget to ask for is not saved as a note |
+| **Permissions** | Nothing: that is a setting, not an instruction | By default Claude Code asks before using a memory tool. To allow the three memory tools, add `mcp__ihmt-memory__search_memory`, `mcp__ihmt-memory__save_memory` and `mcp__ihmt-memory__mark_outdated` to `permissions.allow` in `~/.claude/settings.json`, or choose not to be asked again when it asks |
+
+No instruction makes an agent save every time: it decides. That is why the conversations are kept too
+([5.8](#58-keep-every-conversation-on-by-default)).
 
 We deliberately do **not** tell Claude to always use the project tools (`project_map`, `find_code`,
 `read_file`): in real sessions, forcing them made things more expensive, not cheaper (see

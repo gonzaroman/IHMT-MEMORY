@@ -75,7 +75,9 @@ Install the IHMT memory MCP server for me from https://github.com/gonzaroman/IHM
 
 The agent follows [`INSTALL.md`](INSTALL.md): it downloads IHMT to `~/IHMT-MEMORY`, keeps your
 memory in `~/.ihmt`, registers the server **with itself only**, adds the usage instructions, and
-tells you what it did. Then start a new session so the memory tools load.
+tells you what it did. Before that it asks you four things, explaining each option and which one it
+recommends: whether to use IHMT, the agent's own memory or both; whether it may use the memory without
+asking each time; whether it saves on its own; and whether your conversations are kept too. Then start a new session so the memory tools load.
 
 **Using several agents?** Paste the same prompt in each one, whenever you want. If IHMT is already
 installed — say you have used it with Claude for months and now want it in Codex — the agent finds
@@ -147,7 +149,8 @@ the `"mcp"` object of `~/.config/opencode/opencode.json`, and run
 `uvx ihmt-memory --instructions >> ~/.config/opencode/AGENTS.md`.
 
 The last step matters with any install: the instructions are what make the agent search before
-answering and save corrections. `pipx install ihmt-memory` works too, with `ihmt-memory` in place of
+answering and save corrections. They tell it to save on its own and to use IHMT instead of its built-in
+memory; [edit them](GUIDE.md#54-tell-claude-when-to-use-it-recommended) if you prefer otherwise. `pipx install ihmt-memory` works too, with `ihmt-memory` in place of
 `uvx ihmt-memory`.
 
 </details>
