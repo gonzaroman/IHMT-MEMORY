@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import unittest
 import urllib.error
 import urllib.parse
@@ -213,7 +214,10 @@ class FolderTests(ApiTestCase):
     def test_a_folder_with_a_memory_is_flagged(self) -> None:
         # Resolved paths: on macOS /var is a link to /private/var and the
         # listing always returns the canonical form.
-        actual_path = self.workspace.resolve()
+        # A parent of its own: the listing stops at 500 folders, and the system's
+        # temporary folder can hold more than that.
+        actual_path = self.workspace.resolve() / "parent" / "with_memory"
+        shutil.copytree(self.workspace / "ihmt_memory", actual_path / "ihmt_memory")
         data = self.api.folders(str(actual_path.parent))
         current = next((d for d in data["directories"] if d["path"] == str(actual_path)), None)
 
