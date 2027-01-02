@@ -50,3 +50,4 @@ jobs:
           "$bin/python" -m pip install dist/*.whl
           "$bin/ihmt-memory$exe" --instructions | diff --strip-trailing-cr - templates/memory-instructions.md
           python .github/scripts/smoke_mcp.py "$bin/ihmt-memory$exe"
+          "$bin/ihmt-memory$exe" update --home "$RUNNER_TEMP/updates"

@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -146,6 +149,31 @@ class FeedTests(UpdatesTestCase):
     def test_the_published_file_is_valid_and_not_ahead_of_the_code(self) -> None:
         latest = updates._parse_feed((PROJECT_ROOT / "docs" / "latest.json").read_bytes())
         self.assertLessEqual(updates._key(latest["version"]), updates._key(updates.VERSION))
+
+
+class ConnectionTests(unittest.TestCase):
+    """A Python without certificates must not leave its user without news for ever."""
+
+    def fetch(self, *answers: object) -> bytes:
+        contexts = mock.patch.object(updates, "_contexts", return_value=iter(range(len(answers))))
+        with contexts, mock.patch("urllib.request.urlopen", side_effect=answers) as self.urlopen:
+            return updates._fetch()
+
+    def test_another_source_of_certificates_is_tried(self) -> None:
+        unverified = urllib.error.URLError(ssl.SSLCertVerificationError("no issuer"))
+        self.assertEqual(self.fetch(unverified, io.BytesIO(b"{}")), b"{}")
+        with self.assertRaises(urllib.error.URLError):
+            self.fetch(unverified, unverified)
+
+    def test_offline_is_not_retried(self) -> None:
+        with self.assertRaises(urllib.error.URLError):
+            self.fetch(urllib.error.URLError(OSError("offline")), io.BytesIO(b"{}"))
+        self.assertEqual(self.urlopen.call_count, 1)
+
+    def test_every_source_verifies_the_website(self) -> None:
+        for context in updates._contexts():
+            self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+            self.assertTrue(context.check_hostname)
 
 
 class InstallKindTests(unittest.TestCase):

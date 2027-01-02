@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from .locking import WriteLock
 from .version import VERSION
@@ -39,6 +39,8 @@ from .version import VERSION
 FEED_URL = "https://gonzaroman.github.io/IHMT-MEMORY/latest.json"
 PACKAGE = "ihmt-memory"
 ORIGIN = re.compile(r"github\.com[:/]gonzaroman/IHMT-MEMORY(\.git)?/?$", re.IGNORECASE)
+#: The certificates macOS and several Linux systems keep as one file.
+SYSTEM_CERTIFICATES = "/etc/ssl/cert.pem"
 CODE_DIR = Path(__file__).resolve().parent.parent
 
 DAY = 24 * 3600
@@ -74,23 +76,42 @@ def _parse_feed(raw: bytes) -> Dict[str, Any]:
     return {"version": version, "summary": summary, "important": data.get("important") is True}
 
 
+def _contexts() -> Iterator[ssl.SSLContext]:
+    """Ways to verify the website's certificate, best first. None of them skips the check.
+
+    Python from python.org on macOS has no certificates of its own until the user
+    runs a script, so its default fails there. ``truststore`` (the system's own
+    store) and ``certifi`` come with some versions of the MCP SDK.
+    """
+    try:
+        import truststore
+
+        yield truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except ImportError:
+        pass
+    yield ssl.create_default_context()
+    try:
+        import certifi
+
+        yield ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        pass
+    if os.path.exists(SYSTEM_CERTIFICATES):
+        yield ssl.create_default_context(cafile=SYSTEM_CERTIFICATES)
+
+
 def _fetch() -> bytes:
     request = urllib.request.Request(FEED_URL, headers={"User-Agent": PACKAGE})
-    try:
-        with urllib.request.urlopen(request, timeout=6) as response:
-            return response.read(4096)
-    except urllib.error.URLError as exc:
-        # Python from python.org on macOS comes without certificates until the user
-        # runs a script; the MCP SDK brings certifi.
-        if not isinstance(exc.reason, ssl.SSLCertVerificationError):
-            raise
+    failure: Optional[OSError] = None
+    for context in _contexts():
         try:
-            import certifi
-        except ImportError:
-            raise exc from None
-        context = ssl.create_default_context(cafile=certifi.where())
-        with urllib.request.urlopen(request, timeout=6, context=context) as response:
-            return response.read(4096)
+            with urllib.request.urlopen(request, timeout=6, context=context) as response:
+                return response.read(4096)
+        except urllib.error.URLError as exc:
+            if not isinstance(exc.reason, ssl.SSLCertVerificationError):
+                raise
+            failure = exc
+    raise failure or OSError("no certificates to verify the website with")
 
 
 class Updates:
