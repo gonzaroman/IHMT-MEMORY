@@ -12,6 +12,7 @@ wording. Not for general knowledge or what the code already says. If the notes h
 - `AMBIGUOUS`: do not pick one — ask me, or call again with `clue`.
 - `OUTDATED:`: always tell me what changed; never treat the old version as current.
 - `NOT FOUND`: say you do not have it; the entries it lists are stray matches.
+- `IHMT UPDATE`: answer me first; then tell me there is a new version and ask whether to install it.
 
 **Save what lasts** with `save_memory`, without waiting to be asked: decisions and why, my setup, how
 I want you to work, people, projects, procedures, and above all corrections — pass `replaces` with a

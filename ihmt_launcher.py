@@ -3,6 +3,7 @@
 
     uvx ihmt-memory                   # start the MCP server on stdio
     uvx ihmt-memory --instructions    # print the rules to append to CLAUDE.md / AGENTS.md
+    uvx ihmt-memory update            # look for a new version; add --yes to install it
     uvx ihmt-memory capture --all     # store Claude Code conversations (see GUIDE.md 5.6)
 
 Installed as a package, ``mcp_server.py`` lives in site-packages, so its default
@@ -50,6 +51,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         from ihmt.transcripts import cli
 
         return cli(args[1:], Path.home() / ".ihmt")
+
+    if args and args[0] == "update" or "--self-check" in args:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from ihmt import updates
+
+        if "--self-check" in args:
+            return updates.self_check()
+        return updates.cli(args[1:], Path.home() / ".ihmt")
 
     # mcp_server reads IHMT_HOME when it is imported, so set the default first.
     os.environ.setdefault("IHMT_HOME", str(Path.home() / ".ihmt"))

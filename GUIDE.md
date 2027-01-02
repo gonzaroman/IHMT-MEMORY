@@ -433,6 +433,7 @@ wording. Not for general knowledge or what the code already says. If the notes h
 - `AMBIGUOUS`: do not pick one — ask me, or call again with `clue`.
 - `OUTDATED:`: always tell me what changed; never treat the old version as current.
 - `NOT FOUND`: say you do not have it; the entries it lists are stray matches.
+- `IHMT UPDATE`: answer me first; then tell me there is a new version and ask whether to install it.
 
 **Save what lasts** with `save_memory`, without waiting to be asked: decisions and why, my setup, how
 I want you to work, people, projects, procedures, and above all corrections — pass `replaces` with a
@@ -718,6 +719,7 @@ your notes: `search_memory` only looks there when the notes have no answer (and 
 | Setting (in the server's `env`) | Effect |
 |---|---|
 | `IHMT_CAPTURE=0` | do not capture conversations |
+| `IHMT_UPDATE_CHECK=0` | do not look for new versions |
 | `IHMT_USER_NAME=Ana` | the name written before your turns (default `User`) |
 
 Capture is incremental — a state file remembers how far each session was read — so it never
@@ -1398,7 +1400,25 @@ to impose.
 cp -R "$IHMT_HOME/ihmt_memory" ~/backups/ihmt_memory-$(date +%F)
 ```
 
-**Update IHMT.**
+**Update IHMT.** From version 1.5.0, your agent tells you when there is a new one and asks whether to
+install it. You can also say "update IHMT" at any time. Nothing is installed without your yes, and if
+the new version does not work, the old one is put back.
+
+- **How it knows:** when a session starts, at most once a day, IHMT reads a small public file on the
+  project's website that says which version is current. It sends nothing about you or your memory. Like
+  any website, the server (GitHub) sees the IP address of the request.
+- **How often it tells you:** once a month at most, unless a version fixes something serious. It can
+  reach you through any agent, in the answer to a memory search.
+- **To turn it off:** tell your agent, or run the command below with `--off` (`--on` brings it back).
+  `IHMT_UPDATE_CHECK=0` in the server's `env` does the same.
+
+```bash
+.venv/bin/python ihmt_launcher.py update --home "$IHMT_HOME"         # is there a new version?
+.venv/bin/python ihmt_launcher.py update --home "$IHMT_HOME" --yes   # install it
+uvx ihmt-memory update --yes                                         # the same, installed from PyPI
+```
+
+By hand, from a clone (versions before 1.5.0 need this once):
 
 ```bash
 cd /path/to/IHMT-MEMORY
@@ -1498,11 +1518,13 @@ No. Nothing is ever deleted. The new value becomes active and the old one histor
 when it was true.
 
 **Do I need internet or a paid API?**
-No. Everything runs locally. The optional model summarizer is the only thing that uses an API.
+No. Everything runs locally. The optional model summarizer is the only thing that uses an API. Once a
+day IHMT looks for a new version; offline it simply does not, and you can turn it off.
 
 **Does my memory get uploaded anywhere?**
-No. `ihmt_memory/` and `ihmt_projects/` are in `.gitignore`, and the only network access in IHMT is the
-optional model summarizer, which is off unless you enable it.
+No. `ihmt_memory/` and `ihmt_projects/` are in `.gitignore`, and nothing in them is sent
+anywhere unless you enable the optional model summarizer, which is off. The daily look for a new version
+only downloads a small public file ("Update IHMT", above).
 
 **How big does it get?**
 Small: it is text. 1,000 notes are about 1,145 small files.

@@ -36,6 +36,14 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-mcp.txt
 third-party packages, and both are import-guarded with working fallbacks. Keep it that way —
 `tests/test_gui.py` enforces it for `ihmt_gui/`, which is stdlib-only including its frontend.
 
+## Releases
+
+The version lives in `ihmt/version.py`, `pyproject.toml` and `server.json`. Order: tag `vX.Y.Z` on GitHub →
+PyPI → MCP Registry → **last**, `docs/latest.json`. That file is what makes every installed copy tell its
+user, so it must only name a version that can already be installed. `summary`: one plain line, 160 characters.
+`"important": true` only for security or lost notes: it skips the one-notice-a-month limit.
+`ihmt-memory --self-check` and `update --home/--yes` are called by older installed versions: keep them working.
+
 ## Architecture
 
 Three node kinds on disk under `ihmt_memory/`: `.txt` **leaves** (layer 0, raw text + a strict JSON

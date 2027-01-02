@@ -13,3 +13,8 @@ demo_workspace/
 .mcp.json
 .claude/settings.local.json
 .DS_Store
+
+# What is known about new versions (ihmt/updates.py)
+updates.json
+updates.lock
+updates.tmp

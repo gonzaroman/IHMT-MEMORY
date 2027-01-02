@@ -74,6 +74,8 @@ from ihmt.project_index import ProjectIndex  # noqa: E402
 from ihmt.semantic_navigator import SCOPES, SearchResponse  # noqa: E402
 from ihmt.textutils import content_terms, estimate_tokens, slugify  # noqa: E402
 from ihmt.transcripts import CONVERSATIONS_DIRNAME, SOURCE_PREFIX, ConversationCapture  # noqa: E402
+from ihmt.updates import Updates, update_command  # noqa: E402
+from ihmt.version import VERSION  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="ihmt-mcp: %(message)s")
 logger = logging.getLogger("ihmt.mcp")
@@ -106,11 +108,13 @@ AMBIGUOUS, say so on NOT FOUND, always relay OUTDATED.
 In a codebase prefer `project_map`, `find_code` and `read_file` (answers
 "unchanged" or a diff) to listing and re-reading files.
 """
+if (os.environ.get("IHMT_UPDATE_CHECK") or "1") != "0":
+    SERVER_INSTRUCTIONS += f"If the user asks to update IHMT: `{update_command(IHMT_HOME)}`\n"
 
 server = _Server(
     name="ihmt-memory",
     instructions=SERVER_INSTRUCTIONS,
-    version="1.4.2",
+    version=VERSION,
 )
 
 _memory: Optional[IHMT] = None
@@ -442,8 +446,8 @@ def search_memory(
             since=since,
         )
         if answer.startswith(_NOTHING):
-            return _from_conversations(query, clue, detail, also, since) or answer
-        return answer
+            answer = _from_conversations(query, clue, detail, also, since) or answer
+        return answer + _update_notice()
     except IHMTError as exc:
         return f"Memory unavailable: {exc}"
 
@@ -864,6 +868,28 @@ def _capture_in_background() -> None:
     threading.Thread(target=sweep, name="ihmt-capture", daemon=True).start()
 
 
+# -------------------------------------------------------------------- updates
+def _update_notice() -> str:
+    """What to tell the user about a new version, usually nothing."""
+    try:
+        return Updates(IHMT_HOME).take_notice()
+    except Exception as exc:  # noqa: BLE001 - a notice must never cost the user their answer
+        logger.warning("update notice failed: %s", exc)
+        return ""
+
+
+def _look_for_updates_in_background() -> None:
+    """Once a day, see whether a new version exists. ``IHMT_UPDATE_CHECK=0`` turns it off."""
+
+    def look() -> None:
+        try:
+            Updates(IHMT_HOME).check_if_due()
+        except Exception as exc:  # noqa: BLE001 - offline, for instance
+            logger.info("could not look for a new version: %s", exc)
+
+    threading.Thread(target=look, name="ihmt-updates", daemon=True).start()
+
+
 # ----------------------------------------------------------------------- main
 def main(argv: Optional[List[str]] = None) -> int:
     """Start the server on stdio."""
@@ -873,6 +899,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     logger.info("serving IHMT memory from %s", IHMT_HOME)
     _capture_in_background()
+    _look_for_updates_in_background()
     server.run(transport="stdio")
     return 0
 

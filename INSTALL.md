@@ -263,16 +263,16 @@ forward slashes.
   another folder. It keeps the memory apart from the code, so updating or reinstalling IHMT
   never touches it. Create it with `mkdir -p`; the server creates `ihmt_memory/` inside on first use.
 
-### Ask the user four things
+### Ask the user five things
 
 These choices are **the user's, not yours**. Ask them **in one message, in the user's language**, before
 step 5, and wait for the answer. For each one give the options, what each changes for them, which one
 you recommend and why. Use plain words: they may not know what MCP or a configuration file is. Say
-that they can answer "the recommended ones" to all four, and change any of them later by asking you.
+that they can answer "the recommended ones" to all five, and change any of them later by asking you.
 
 Skip a question that does not apply or is already settled (an existing installation, instructions that
 are already there), and say so. If nobody can answer (a non-interactive run), leave permissions and
-the agent's own memory as they are, use the defaults for the rest, and list all four in the summary.
+the agent's own memory as they are, use the defaults for the rest, and list all five in the summary.
 
 **1. Which memory should I use?** Only if your agent has a memory of its own that is on. Claude Code
 does (*auto memory*, on by default); Codex has one that is off by default. Check yours.
@@ -306,9 +306,22 @@ can still be found.
 | **Yes** (recommended; the default) | When a session starts, the text of earlier sessions in Claude Code, Codex and opencode is copied to the memory folder, **including the ones from before today**. It stays on this computer. Anything that looks like a key or password is hidden, but no filter is perfect |
 | **No** | Less of their text on disk. What was not saved as a note cannot be found through IHMT |
 
+**5. Shall I tell you when there is a new version?** Nothing is installed without asking, whatever they
+choose here.
+
+| Option | What happens |
+|---|---|
+| **Yes** (recommended; the default) | At most once a day, IHMT reads a small public file on its website to see which version is current. It sends nothing about them or their memory. If there is a new one, the agent mentions it, once a month at most, and asks whether to install it |
+| **No** | IHMT never connects to the internet. They will not hear about improvements or fixes unless they look for them |
+
 If they work with confidential material, say that "No" may suit them better in question 4.
 
-Use the answers in steps 5 and 6.
+Use the answers in steps 5 and 6. If they said **no to question 5**, run this before step 5 (Windows:
+`& "<PYTHON>" "<REPO>\ihmt_launcher.py" …`):
+
+```bash
+"<PYTHON>" "<REPO>/ihmt_launcher.py" update --home "<HOME_DIR>" --off
+```
 
 ## 5. Register the server with the agent you are
 
@@ -509,7 +522,7 @@ Finish with a short summary that includes:
    reused one, say explicitly whether you updated its code, and if not, why (for example: "not
    updated: it is not a git clone of the repository"); where the code is (`<REPO>`) and where the memory lives
    (`<HOME_DIR>`); the files you changed and their `.bak-ihmt` backups.
-2. **What they chose** in the four questions of step 4, and that they can change any of it by asking you.
+2. **What they chose** in the five questions of step 4, and that they can change any of it by asking you.
 3. **The one thing they must do now:** start a new session, reload the MCP servers, or restart the
    app, so the memory tools load.
 4. **How to try it:** say "remember that my favourite editor is …", then in a new session ask

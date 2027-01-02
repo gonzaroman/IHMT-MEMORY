@@ -23,10 +23,10 @@ class ReleaseVersionTests(unittest.TestCase):
     """A version left behind in one file would publish a mismatched release."""
 
     def test_every_file_carries_the_server_version(self) -> None:
+        from ihmt.version import VERSION as version
+
         server_py = (PROJECT_ROOT / "mcp_server.py").read_text(encoding="utf-8")
-        match = re.search(r'^\s+version="([^"]+)",', server_py, re.MULTILINE)
-        self.assertIsNotNone(match, "mcp_server.py must pass version= to the server")
-        version = match.group(1)
+        self.assertIn("version=VERSION,", server_py, "mcp_server.py must pass the version to the server")
 
         server_json = json.loads((PROJECT_ROOT / "server.json").read_text(encoding="utf-8"))
         self.assertEqual(_pyproject_field("version"), version, "pyproject.toml")
