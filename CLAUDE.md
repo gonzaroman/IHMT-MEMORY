@@ -80,6 +80,10 @@ navigator rescores leaves by it. Queries of one or two words keep the tree's ran
 answered instead of asked about. Raise `INDEX_VERSION` if tokenizing changes. Project indexes do not
 use it.
 
+**Conversations are searched by passage.** `passages.py` opens the best fragments the word index finds
+and ranks their paragraphs; the agent gets five short ones from different moments, never `AMBIGUOUS`.
+Notes keep the tree search.
+
 **Writers take turns.** Every agent session runs its own server on the same store. Code that reads
 shared state (catalog, facts, trunk, a leaf header) in order to change it must run inside
 `MemoryStore.exclusive()` (or the `@exclusive` decorator), which takes the lock in `locking.py` and

@@ -365,6 +365,23 @@ class McpTokenSavingToolTests(unittest.TestCase):
         self.assertIn("usa gráfico de líneas", answer)
         self.assertNotIn("Cambia el gráfico", answer)
 
+    def test_a_search_of_the_conversations_returns_passages_from_several_moments(self) -> None:
+        filler = "\n\n".join(f"Detalle {n} sobre cabeceras, márgenes y colores de la maqueta." for n in range(60))
+        self._capture_session("tienda", f"La imprenta la lleva Maite Urrutia.\n\n{filler}")
+        self._capture_session("almacen", f"{filler}\n\nLa imprenta cierra los viernes.")
+
+        found = self.srv.search_memory("¿quién lleva la imprenta?", scope="conversations")
+        self.assertIn("Maite Urrutia", found)
+        self.assertIn("cierra los viernes", found)
+        self.assertIn("2026-11-07", found)
+        self.assertLess(len(found), 5000, "passages, not whole fragments")
+
+        nothing = self.srv.search_memory("imprenta fontanero calefacción goteras", scope="conversations")
+        self.assertTrue(nothing.startswith("NOT FOUND"), nothing[:80])
+        self.assertTrue(
+            self.srv.search_memory("imprenta", scope="conversations", since="2027-01-01").startswith("No memory found")
+        )
+
     def test_a_project_narrows_the_conversations(self) -> None:
         self._capture_session("web-bolsa", "Cambia el gráfico de velas japonesas por uno de líneas")
         self._capture_session("raindesktop", "Cambia el gráfico de velas japonesas del panel de lluvia")

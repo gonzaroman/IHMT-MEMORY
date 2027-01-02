@@ -19,7 +19,7 @@ from collections import Counter
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Sequence, Set
+from typing import Dict, Iterable, List, Sequence, Set, Tuple
 
 from .models import MalformedLeafError, MemoryLeaf, NodeKind, NodeNotFoundError
 from .storage import MemoryStore
@@ -153,6 +153,28 @@ class WordIndex:
                             weight * count * (K1 + 1) / (count + K1 * (1 - B + B * length / average))
                         )
             return found
+
+    def holders(self, words: Iterable[str], stem: int) -> Tuple[int, Dict[str, Set[str]]]:
+        """How many leaves there are, and which hold each of ``words``.
+
+        A word of ``stem`` letters or more stands for every word that begins with it.
+
+        Raises:
+            sqlite3.Error: If the index cannot be read or written.
+        """
+        with closing(self._open()) as connection:
+            self._sync(connection)
+            total = connection.execute("SELECT COUNT(*) FROM leaf").fetchone()[0]
+            found: Dict[str, Set[str]] = {}
+            for word in words:
+                last = word + "\U0010ffff" if len(word) >= stem else word
+                rows = connection.execute(
+                    "SELECT DISTINCT leaf.id FROM word JOIN leaf ON leaf.key = word.leaf"
+                    " WHERE word.term >= ? AND word.term <= ?",
+                    (word, last),
+                )
+                found[word] = {row[0] for row in rows}
+            return total, found
 
 
 __all__ = ["WordIndex", "WordMatch"]

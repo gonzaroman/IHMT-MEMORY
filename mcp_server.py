@@ -42,6 +42,7 @@ import hashlib
 import logging
 import os
 import re
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -71,6 +72,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from ihmt import IHMT  # noqa: E402  (path setup must precede the import)
 from ihmt.models import DataType, IHMTError  # noqa: E402
+from ihmt.passages import Passage, find_passages  # noqa: E402
 from ihmt.project_index import ProjectIndex  # noqa: E402
 from ihmt.semantic_navigator import SCOPES, SearchResponse  # noqa: E402
 from ihmt.textutils import content_terms, estimate_tokens, slugify  # noqa: E402
@@ -92,6 +94,10 @@ MAX_RESULTS = 3
 FULL_TEXT_LIMIT = 6000
 EXCERPT_LIMIT = 400
 MAX_READ_BYTES = 512 * 1024
+#: Passages returned by a search of the conversations, and how much of the query
+#: the best one must hold for them to count as an answer.
+CONVERSATION_PASSAGES = 5
+MIN_COVERAGE = 0.4
 #: A conversation fragment is context, not a curated note: show less of it.
 CONVERSATION_TEXT_LIMIT = 3000
 #: Budget of a project map; beyond it the costliest detail is dropped first.
@@ -380,6 +386,59 @@ def _search(
     return _format_compact(response, limit) if detail == "compact" else _format_results(response)
 
 
+def _search_conversations(
+    memory: IHMT,
+    query: str,
+    clue: Optional[str],
+    detail: str,
+    empty_hint: str,
+    *,
+    also: Optional[List[str]] = None,
+    since: str = "",
+    path_prefix: Optional[str] = None,
+) -> str:
+    """Search what was said: short passages from several moments, not one long fragment.
+
+    Nothing here is ambiguous the way two notes are: the passages are shown together
+    and the agent, who knows what it is after, reads them.
+    """
+
+    def whole_fragment() -> str:
+        return _search(
+            memory, query, clue, detail, empty_hint,
+            also=also, since=since, path_prefix=path_prefix, limit=CONVERSATION_TEXT_LIMIT,
+        )
+
+    since = (since or "").strip()
+    if detail != "compact" or not query.strip() or (since and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", since)):
+        return whole_fragment()
+    phrasings = [query] + [p for p in (also or []) if isinstance(p, str) and p.strip()]
+    queries = [f"{p} {clue}" if clue else p for p in dict.fromkeys(phrasings[:MAX_FORMULATIONS])]
+    try:
+        passages = find_passages(
+            memory.store, queries, top_k=CONVERSATION_PASSAGES, since=since, path_prefix=path_prefix
+        )
+    except sqlite3.Error:
+        return whole_fragment()
+    if not passages:
+        return f'No memory found for "{query}"' + (f" since {since}" if since else "") + f". {empty_hint}"
+    if max(p.coverage for p in passages) < MIN_COVERAGE:
+        opening = (
+            f'NOT FOUND: nothing said clearly matches "{query}". Read the closest passages before '
+            "saying you do not have it; they may be unrelated:"
+        )
+    else:
+        opening = (
+            "What was said, best match first. Check the dates: later words correct earlier ones. If none of it "
+            "answers, search once more with other words, then say you do not have it."
+        )
+    return "\n\n".join([opening] + [_format_passage(p) for p in passages])
+
+
+def _format_passage(passage: Passage) -> str:
+    return f"[{passage.domain}] {passage.date or 'undated'}\n{passage.text}"
+
+
 #: How :func:`_search` opens when it has no answer.
 _NOTHING = ("No memory found", "NOT FOUND")
 
@@ -396,9 +455,7 @@ def _from_conversations(
         conversations = get_conversations()
         if conversations is None:
             return None
-        found = _search(
-            conversations, query, clue, detail, "", also=also, since=since, limit=CONVERSATION_TEXT_LIMIT
-        )
+        found = _search_conversations(conversations, query, clue, detail, "", also=also, since=since)
     except IHMTError:
         return None
     if found.startswith(_NOTHING):
@@ -435,7 +492,8 @@ def search_memory(
             this same call; matching is by words, so this replaces retrying.
         since: Only memories dated on or after "YYYY-MM-DD" — for the current state of a topic.
         scope: "memory" (curated notes, default) or "conversations" (what was said and done
-            in past sessions and earlier in this one; searched anyway when the notes have nothing).
+            in past sessions and earlier in this one, as a few short passages; searched anyway
+            when the notes have nothing).
         project: With scope="conversations", only sessions of this project (its folder name).
     """
     if scope not in ("memory", "conversations"):
@@ -446,7 +504,7 @@ def search_memory(
             if conversations is None:
                 return "No conversations have been captured yet (see `main.py capture`)."
             name = slugify(project, fallback="") if project.strip() else ""
-            return _search(
+            return _search_conversations(
                 conversations,
                 query,
                 clue,
@@ -456,7 +514,6 @@ def search_memory(
                 also=also,
                 since=since,
                 path_prefix=f"{SOURCE_PREFIX}{name}/" if name else None,
-                limit=CONVERSATION_TEXT_LIMIT,
             )
         if project.strip():
             return 'project only applies to scope="conversations"; put the project name in the query instead.'
