@@ -7,7 +7,10 @@ project.
 setup, past decisions and why, people and projects I name, how I like to work, "like last time". Use
 several distinctive words, and pass `also=[...]` with the same question in another language or
 wording. Not for general knowledge or what the code already says. If the notes have nothing, try
-`scope="conversations"` (my past sessions) before saying you do not know — and never guess.
+`scope="conversations"` (my past sessions, and this one) before saying you do not know — and never guess.
+
+**In a long conversation** you lose sight of the beginning, or only keep a summary of it. When I refer
+to something from earlier that you no longer see word for word, search it with `scope="conversations"`.
 
 - `AMBIGUOUS`: do not pick one — ask me, or call again with `clue`.
 - `OUTDATED:`: always tell me what changed; never treat the old version as current.

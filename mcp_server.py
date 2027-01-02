@@ -45,6 +45,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple, TypeVar
 
@@ -102,7 +103,8 @@ DIGEST_CHAR_LIMIT = 2400
 SERVER_INSTRUCTIONS = """\
 IHMT: the user's long-term memory, plus tools that save tokens in a session.
 `search_memory` before answering anything that depends on earlier sessions
-(scope="conversations" searches the past sessions themselves); `save_memory`
+(scope="conversations" searches the past sessions themselves, and the part of
+this one you no longer see after a summary or compaction); `save_memory`
 for durable facts, with `replaces` when it corrects one. Never guess on
 AMBIGUOUS, say so on NOT FOUND, always relay OUTDATED.
 In a codebase prefer `project_map`, `find_code` and `read_file` (answers
@@ -124,6 +126,7 @@ _conversations: Optional[IHMT] = None
 _session: Optional[IHMT] = None
 _session_dir: Optional[tempfile.TemporaryDirectory] = None
 _session_counter = 0
+_started = time.time()
 
 #: The SDK runs each tool call in a worker thread, and agents often call several
 #: tools at once. The stores and caches above are not thread-safe, so tool calls
@@ -171,6 +174,7 @@ def get_conversations() -> Optional[IHMT]:
     every call like the long-term store.
     """
     global _conversations
+    _capture_this_session()
     base = IHMT_HOME / CONVERSATIONS_DIRNAME
     if _conversations is None:
         if not (base / "ihmt_memory" / "root.json").exists():
@@ -179,6 +183,27 @@ def get_conversations() -> Optional[IHMT]:
     else:
         _conversations.store.reload()
     return _conversations
+
+
+def _capture_enabled() -> bool:
+    return os.environ.get("IHMT_CAPTURE", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _capture_this_session() -> None:
+    """Store what has been said since the server started, just before searching it.
+
+    An agent drops or summarizes the beginning of a long conversation to make
+    room. The sweep at startup cannot have seen it; this one has, in any agent.
+    Only the new part of each transcript is read. If another capture is running,
+    the search goes on with what there is.
+    """
+    if not _capture_enabled():
+        return
+    try:
+        label = os.environ.get("IHMT_USER_NAME", "User")
+        ConversationCapture(IHMT_HOME, user_label=label).capture_live(_started - 60)
+    except Exception as exc:  # noqa: BLE001 - older conversations can still be searched
+        logger.warning("could not capture the current conversation: %s", exc)
 
 
 def get_project(path: str) -> ProjectIndex:
@@ -379,7 +404,7 @@ def _from_conversations(
     if found.startswith(_NOTHING):
         return None
     return (
-        "No saved note answers this, but a past conversation may. It is what was said then, not a "
+        "No saved note answers this, but a past conversation, or this one earlier on, may. It is what was said then, not a "
         f"confirmed fact:\n\n{found}"
     )
 
@@ -410,7 +435,7 @@ def search_memory(
             this same call; matching is by words, so this replaces retrying.
         since: Only memories dated on or after "YYYY-MM-DD" — for the current state of a topic.
         scope: "memory" (curated notes, default) or "conversations" (what was said and done
-            in past sessions; searched anyway when the notes have nothing).
+            in past sessions and earlier in this one; searched anyway when the notes have nothing).
         project: With scope="conversations", only sessions of this project (its folder name).
     """
     if scope not in ("memory", "conversations"):
@@ -847,7 +872,7 @@ def _capture_in_background() -> None:
     place where capture needs no per-agent hook: each start picks up whatever the
     earlier sessions (of any agent) left behind. ``IHMT_CAPTURE=0`` turns it off.
     """
-    if os.environ.get("IHMT_CAPTURE", "1").strip().lower() in ("0", "false", "no", "off"):
+    if not _capture_enabled():
         return
 
     def sweep() -> None:

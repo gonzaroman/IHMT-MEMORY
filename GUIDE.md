@@ -428,7 +428,10 @@ project.
 setup, past decisions and why, people and projects I name, how I like to work, "like last time". Use
 several distinctive words, and pass `also=[...]` with the same question in another language or
 wording. Not for general knowledge or what the code already says. If the notes have nothing, try
-`scope="conversations"` (my past sessions) before saying you do not know — and never guess.
+`scope="conversations"` (my past sessions, and this one) before saying you do not know — and never guess.
+
+**In a long conversation** you lose sight of the beginning, or only keep a summary of it. When I refer
+to something from earlier that you no longer see word for word, search it with `scope="conversations"`.
 
 - `AMBIGUOUS`: do not pick one — ask me, or call again with `clue`.
 - `OUTDATED:`: always tell me what changed; never treat the old version as current.
@@ -706,7 +709,9 @@ conversations are not captured, until a reader for its session files is added to
 
 **Nothing to install.** Every agent starts the IHMT server when a session begins, and the server uses
 that moment to store, in the background, whatever earlier sessions left behind. So a conversation is
-captured when the *next* session starts, in any agent. It keeps your messages, the agent's replies and
+captured when the *next* session starts, in any agent. **The conversation you are in is captured too**,
+just before the agent searches the conversations: in a long one, the agent drops or summarizes the
+beginning to make room, and this is how it finds it again. It keeps your messages, the agent's replies and
 one line per action (the command run, the file edited) — not the tool output, images or reasoning,
 which are over 99 % of a transcript. Anything that looks like a key or a password is replaced with
 `[REDACTED]` first. Everything stays on your disk.
@@ -730,7 +735,7 @@ python main.py --path "$IHMT_HOME" capture --all --dry-run   # what it would sto
 python main.py --path "$IHMT_HOME" capture --all             # uvx ihmt-memory capture --all, from PyPI
 ```
 
-**Capture at the end of a session too (Claude Code only).** To store a session the moment it closes or
+**Capture at the end of a session too (Claude Code only, optional).** To store a session the moment it closes or
 is compacted, instead of when the next one starts, add hooks to `~/.claude/settings.json`:
 
 ```json

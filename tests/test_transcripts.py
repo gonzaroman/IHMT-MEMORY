@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any, Dict, List
+from unittest import mock
 
 from ihmt.transcripts import (
     ConversationCapture,
@@ -173,6 +175,11 @@ class CaptureTests(unittest.TestCase):
         self.transcript.parent.mkdir(parents=True)
         write(self.transcript, FIRST_EXCHANGE)
         self.capture = ConversationCapture(self.home, user_label="Gonzalo")
+        self.sandbox = {
+            "CLAUDE_CONFIG_DIR": str(self.roots["claude"]),
+            "CODEX_HOME": str(self.roots["codex"]),
+            "OPENCODE_DATA_DIR": str(self.roots["opencode"]),
+        }
 
     def leaves(self) -> int:
         # A fresh instance: other instances (other processes, in real use) wrote too.
@@ -366,6 +373,66 @@ class CaptureTests(unittest.TestCase):
             self.assertNotIn(dropped, stored)
         self.assertEqual(stored.count("User: Explica el PER") + stored.count("Gonzalo: Explica el PER"), 1)
         self.assertEqual(ConversationCapture(self.home).capture_all(roots), [])
+
+    def test_a_live_capture_leaves_the_question_being_asked(self) -> None:
+        # Searching must find what was said before, not the question that triggers the search.
+        write(self.transcript, [record("user", "¿Qué decidimos de la portada?")], mode="a")
+        with mock.patch.dict(os.environ, self.sandbox):
+            self.capture.capture_live(since=0)
+            stored = self.stored()
+            self.assertIn("la portada ya muestra las velas", stored)
+            self.assertNotIn("¿Qué decidimos", stored)
+            self.assertEqual(self.capture.capture_live(since=0), [], "nothing new, nothing stored")
+
+            write(self.transcript, [record("assistant", [{"type": "text", "text": "Poner velas."}])], mode="a")
+            write(self.transcript, [record("user", "Vale, sigue")], mode="a")
+            self.capture.capture_live(since=0)
+            self.assertIn("Poner velas.", self.stored())
+            self.assertNotIn("Vale, sigue", self.stored())
+
+            self.capture.capture_all()  # the next session starts: now it is over
+        self.assertEqual(self.stored().count("Vale, sigue"), 1)
+        self.assertEqual(self.stored().count("la portada ya muestra las velas"), 1)
+
+    def test_the_beginning_of_a_very_long_exchange_is_stored(self) -> None:
+        write(self.transcript, [record("user", "Migra la tienda; el puerto nuevo es el 9443")], mode="a")
+        step = record("assistant", [{"type": "text", "text": "He cambiado otro archivo de la tienda. " * 20}])
+        write(self.transcript, [step] * 40, mode="a")
+        with mock.patch.dict(os.environ, self.sandbox):
+            self.capture.capture_live(since=0)
+        self.assertIn("el puerto nuevo es el 9443", self.stored())
+
+    def test_searches_of_the_memory_are_not_stored_as_actions(self) -> None:
+        for name in ("mcp__ihmt-memory__search_memory", "ihmt-memory_search_memory", "search_memory"):
+            self.assertIsNone(describe_action(name, {"query": "el puerto"}))
+        self.assertIsNotNone(describe_action("mcp__ihmt-memory__save_memory", {"content": "x"}))
+
+    def test_a_live_capture_does_not_open_sessions_that_are_over(self) -> None:
+        os.utime(self.transcript, (1_000, 1_000))
+        with mock.patch.dict(os.environ, self.sandbox):
+            self.assertEqual(self.capture.capture_live(since=2_000), [])
+        self.assertFalse((self.capture.base / "ihmt_memory").exists())
+
+    def test_a_live_capture_reads_opencode_too(self) -> None:
+        def says(text: str) -> list:
+            return [{"type": "text", "text": text}]
+
+        now = 1_788_537_744_000
+        self.opencode_db(
+            [
+                ("m1", "ses_abc_Zx12Yw34", now, {"role": "user"}, says("El puerto es el 8090")),
+                ("m2", "ses_abc_Zx12Yw34", now + 1, {"role": "assistant", "time": {"completed": 1}}, says("Apuntado")),
+                ("m3", "ses_abc_Zx12Yw34", now + 2, {"role": "user"}, says("¿Qué puerto era?")),
+            ]
+        )
+        with mock.patch.dict(os.environ, self.sandbox):
+            self.capture.capture_live(since=0)
+            self.assertIn("El puerto es el 8090", self.stored())
+            self.assertIn("Apuntado", self.stored())
+            self.assertNotIn("¿Qué puerto era?", self.stored())
+
+    def stored(self) -> str:
+        return "".join(p.read_text(encoding="utf-8") for p in self.capture.base.rglob("L-*.txt"))
 
     def test_an_unreadable_database_is_reported_not_raised(self) -> None:
         self.roots["opencode"].mkdir()

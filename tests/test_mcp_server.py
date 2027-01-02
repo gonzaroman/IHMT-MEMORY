@@ -15,6 +15,7 @@ import os
 import tempfile
 import re
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from .base import PROJECT_ROOT
@@ -40,6 +41,10 @@ class McpToolTests(unittest.TestCase):
         self._previous_home = os.environ.get("IHMT_HOME")
         os.environ["IHMT_HOME"] = self._tmp.name
         self.addCleanup(self._restore_home)
+        # Never read the real conversations of whoever runs the tests.
+        no_capture = mock.patch.dict(os.environ, {"IHMT_CAPTURE": "0"})
+        no_capture.start()
+        self.addCleanup(no_capture.stop)
 
         import mcp_server
 
@@ -267,6 +272,10 @@ class McpTokenSavingToolTests(unittest.TestCase):
         self._previous_home = os.environ.get("IHMT_HOME")
         os.environ["IHMT_HOME"] = str(Path(self._tmp.name) / "home")
         self.addCleanup(self._restore_home)
+        # Never read the real conversations of whoever runs the tests.
+        no_capture = mock.patch.dict(os.environ, {"IHMT_CAPTURE": "0"})
+        no_capture.start()
+        self.addCleanup(no_capture.stop)
         import mcp_server
 
         self.srv = importlib.reload(mcp_server)

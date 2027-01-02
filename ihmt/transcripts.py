@@ -60,11 +60,16 @@ ACTION_CHARS = 140
 #: A lock older than this belonged to a run that died.
 LOCK_STALE_SECONDS = 15 * 60
 
+#: An exchange under way is stored only once it is longer than this.
+HOLD_TOKENS = 3000
+
 #: Tools that only look at things. Listing them would bury the actions that
 #: changed something.
 _READ_ONLY_TOOLS = frozenset(
     {"read", "grep", "glob", "toolsearch", "todowrite", "todoread", "ls", "list", "listagents", "wait",
-     "update_plan", "view_image"}
+     "update_plan", "view_image",
+     # IHMT's own: storing a search would make the next one find its own words.
+     "search_memory", "recall", "project_map", "find_code", "read_file"}
 )
 #: Input fields that best describe a tool call, most telling first.
 _ACTION_FIELDS = ("description", "file_path", "filePath", "command", "cmd", "path", "url", "query", "prompt", "skill", "content")
@@ -117,9 +122,14 @@ def clean_user_text(text: str) -> str:
     return text.strip()
 
 
+def _tool_name(name: str) -> str:
+    """A tool's own name: ``mcp__server__tool`` in Claude Code, ``server_tool`` in opencode."""
+    return re.sub(r"^(mcp__.+?__|ihmt[-_]memory_+)", "", name.lower())
+
+
 def describe_action(name: str, tool_input: Any) -> Optional[str]:
     """One line for a tool call, or ``None`` for calls that only read."""
-    if not name or name.lower() in _READ_ONLY_TOOLS:
+    if not name or _tool_name(name) in _READ_ONLY_TOOLS:
         return None
     detail = ""
     if isinstance(tool_input, dict):
@@ -229,19 +239,32 @@ def _turn_from(record: Dict[str, Any]) -> Optional[Turn]:
     return Turn(role=role, timestamp=str(record.get("timestamp") or ""), text=redact(text), actions=actions)
 
 
-def read_transcript(path: Path, offset: int = 0) -> TranscriptSlice:
+def _still_short(turns: List[Turn]) -> bool:
+    """Whether an exchange under way still fits comfortably in the agent's sight."""
+    return sum(estimate_tokens(turn.render("", "")) for turn in turns) < HOLD_TOKENS
+
+
+def read_transcript(path: Path, offset: int = 0, *, hold_last: bool = False) -> TranscriptSlice:
     """Read the turns a transcript holds from ``offset`` on.
+
+    With ``hold_last``, the last thing the user said, and what follows, is left
+    for a later read: in a session under way that is the question being answered
+    now, and storing it would make a search find the question instead of the answer.
+    Unless it has grown long: an agent can work for hours on one request, and then
+    its beginning is precisely what it may have lost.
 
     Only complete lines are consumed, so a transcript still being written is
     picked up where it was left on the next call. Consecutive records of the
     same side (Claude Code writes one per content block) become one turn.
     """
     result = TranscriptSlice(end_offset=offset)
+    before_last_user: Tuple[int, int] = (0, offset)  # turns and offset up to the last user turn
     with open(path, "rb") as handle:
         handle.seek(offset)
         for raw in handle:
             if not raw.endswith(b"\n"):
                 break  # still being written
+            line_start = result.end_offset
             result.end_offset += len(raw)
             if not _WANTED_LINE.search(raw):
                 continue
@@ -274,7 +297,12 @@ def read_transcript(path: Path, offset: int = 0) -> TranscriptSlice:
                 last.text = "\n".join(t for t in (last.text, turn.text) if t)
                 last.actions.extend(turn.actions)
             else:
+                if turn.role == "user":
+                    before_last_user = (len(result.turns), line_start)
                 result.turns.append(turn)
+    if hold_last and _still_short(result.turns[before_last_user[0] :]):
+        count, result.end_offset = before_last_user
+        del result.turns[count:]
     return result
 
 
@@ -347,7 +375,9 @@ def _json(text: Any) -> Dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def read_opencode(database: Path, seen: Dict[str, int]) -> List[Tuple[TranscriptSlice, int]]:
+def read_opencode(
+    database: Path, seen: Dict[str, int], *, hold_last: bool = False
+) -> List[Tuple[TranscriptSlice, int]]:
     """Read what is new in an opencode database, whatever schema it uses.
 
     opencode 1.18 stores sessions in ``session_v2`` / ``session_message``;
@@ -357,6 +387,7 @@ def read_opencode(database: Path, seen: Dict[str, int]) -> List[Tuple[Transcript
     Args:
         database: Path of ``opencode.db``. Opened read-only.
         seen: Session id → creation time of the last message already captured.
+        hold_last: Leave the last exchange for later (see :func:`read_transcript`).
 
     Raises:
         sqlite3.Error: If the database cannot be read or has another layout.
@@ -367,16 +398,16 @@ def read_opencode(database: Path, seen: Dict[str, int]) -> List[Tuple[Transcript
     finally:
         connection.close()
     if not {"session_v2", "session_message"} <= tables:
-        return _read_opencode_legacy(database, seen)
-    slices = _read_opencode_v2(database, seen)
+        return _read_opencode_legacy(database, seen, hold_last=hold_last)
+    slices = _read_opencode_v2(database, seen, hold_last=hold_last)
     if {"session", "message", "part"} <= tables:
         # Sessions opencode has not moved to the new tables (it copies the old ones over).
-        slices += _read_opencode_legacy(database, seen, skip_migrated=True)
+        slices += _read_opencode_legacy(database, seen, skip_migrated=True, hold_last=hold_last)
     return slices
 
 
 def _read_opencode_legacy(
-    database: Path, seen: Dict[str, int], *, skip_migrated: bool = False
+    database: Path, seen: Dict[str, int], *, skip_migrated: bool = False, hold_last: bool = False
 ) -> List[Tuple[TranscriptSlice, int]]:
     """Reader for opencode's original ``session`` / ``message`` / ``part`` tables."""
     slices: List[Tuple[TranscriptSlice, int]] = []
@@ -391,6 +422,7 @@ def _read_opencode_legacy(
             last = int(seen.get(session_id, 0))
             piece = TranscriptSlice(session_id=session_id, cwd=directory or "", title=title or "", agent="opencode")
             newest = last
+            before_last_user = (0, last)
             messages = connection.execute(
                 "SELECT id, time_created, data FROM message WHERE session_id = ? AND time_created > ? "
                 "ORDER BY time_created, id",
@@ -420,7 +452,7 @@ def _read_opencode_legacy(
                             actions.append(redact(action))
                 text = "\n".join(t for t in texts if t.strip())
                 text = clean_user_text(text) if role == "user" else text.strip()
-                newest = max(newest, int(created))
+                before, newest = newest, max(newest, int(created))
                 if not text and not actions:
                     continue
                 turn = Turn(role=role, timestamp=_iso(created), text=redact(text), actions=actions)
@@ -429,7 +461,12 @@ def _read_opencode_legacy(
                     previous.text = "\n".join(t for t in (previous.text, turn.text) if t)
                     previous.actions.extend(turn.actions)
                 else:
+                    if role == "user":
+                        before_last_user = (len(piece.turns), before)
                     piece.turns.append(turn)
+            if hold_last and _still_short(piece.turns[before_last_user[0] :]):
+                count, newest = before_last_user
+                del piece.turns[count:]
             if newest > last:
                 slices.append((piece, newest))
     finally:
@@ -437,7 +474,9 @@ def _read_opencode_legacy(
     return slices
 
 
-def _read_opencode_v2(database: Path, seen: Dict[str, int]) -> List[Tuple[TranscriptSlice, int]]:
+def _read_opencode_v2(
+    database: Path, seen: Dict[str, int], *, hold_last: bool = False
+) -> List[Tuple[TranscriptSlice, int]]:
     """Reader for opencode 1.18: ``session_v2`` / ``session_message``.
 
     Each message carries its role in ``type`` and its content in ``data``:
@@ -455,6 +494,7 @@ def _read_opencode_v2(database: Path, seen: Dict[str, int]) -> List[Tuple[Transc
             last = int(seen.get(session_id, 0))
             piece = TranscriptSlice(session_id=session_id, cwd=directory or "", title=title or "", agent="opencode")
             newest = last
+            before_last_user = (0, last)
             messages = connection.execute(
                 "SELECT time_created, type, data FROM session_message "
                 "WHERE session_id = ? AND type IN ('user', 'assistant') AND time_created > ? "
@@ -485,7 +525,7 @@ def _read_opencode_v2(database: Path, seen: Dict[str, int]) -> List[Tuple[Transc
                                 actions.append(redact(action))
                 text = "\n".join(t for t in texts if t.strip())
                 text = clean_user_text(text) if role == "user" else text.strip()
-                newest = max(newest, int(created))
+                before, newest = newest, max(newest, int(created))
                 if not text and not actions:
                     continue
                 turn = Turn(role=role, timestamp=_iso(created), text=redact(text), actions=actions)
@@ -494,7 +534,12 @@ def _read_opencode_v2(database: Path, seen: Dict[str, int]) -> List[Tuple[Transc
                     previous.text = "\n".join(t for t in (previous.text, turn.text) if t)
                     previous.actions.extend(turn.actions)
                 else:
+                    if role == "user":
+                        before_last_user = (len(piece.turns), before)
                     piece.turns.append(turn)
+            if hold_last and _still_short(piece.turns[before_last_user[0] :]):
+                count, newest = before_last_user
+                del piece.turns[count:]
             if newest > last:
                 slices.append((piece, newest))
     finally:
@@ -510,6 +555,17 @@ def session_transcripts(roots: Optional[Dict[str, Path | str]] = None) -> List[P
         if root.is_dir():
             found.extend(sorted(root.glob(pattern)))
     return found
+
+
+def _last_written(path: Path) -> float:
+    """When a transcript last changed. SQLite writes to a file next to the database first."""
+    moments = [0.0]
+    for file in (path, path.with_name(path.name + "-wal")):
+        try:
+            moments.append(file.stat().st_mtime)
+        except OSError:
+            pass
+    return max(moments)
 
 
 @dataclass
@@ -640,12 +696,16 @@ class ConversationCapture:
         os.replace(temporary, self.state_path)
 
     # ---------------------------------------------------------------- capture
-    def capture(self, transcripts: Iterable[Path | str], *, dry_run: bool = False) -> List[CaptureReport]:
+    def capture(
+        self, transcripts: Iterable[Path | str], *, dry_run: bool = False, hold_last: bool = False
+    ) -> List[CaptureReport]:
         """Ingest what is new in each transcript.
 
         Args:
             transcripts: Paths of ``.jsonl`` transcripts.
             dry_run: Report what would be stored without writing anything.
+            hold_last: Leave the last exchange of each session for a later run
+                (see :func:`read_transcript`).
 
         Returns:
             One report per transcript that had something new (or was skipped
@@ -654,7 +714,7 @@ class ConversationCapture:
         paths = [Path(p).expanduser() for p in transcripts]
         if dry_run:
             state = self._load_state()
-            return [r for p in paths for r in self._capture_one(p, state, None) if r.turns or r.skipped]
+            return [r for p in paths for r in self._capture_one(p, state, None, hold_last) if r.turns or r.skipped]
 
         self.base.mkdir(parents=True, exist_ok=True)
         with _Lock(self.base / "capture.lock") as lock:
@@ -669,7 +729,7 @@ class ConversationCapture:
                 # a run killed halfway (a server shutting down) replays the
                 # transcript instead of losing it — leaf ids make that harmless.
                 with memory.store.batch():
-                    found = self._capture_one(path, state, memory)
+                    found = self._capture_one(path, state, memory, hold_last)
                 reports.extend(r for r in found if r.turns or r.skipped)
                 if found:
                     self._save_state(state)
@@ -678,6 +738,15 @@ class ConversationCapture:
                 # them), so later sessions fill them instead of leaving stubs.
                 memory.consolidate()
             return reports
+
+    def capture_live(self, since: float) -> List[CaptureReport]:
+        """Capture the sessions written to after ``since`` (an epoch), except their last exchange.
+
+        Cheap enough to run before a search: the other sessions are not even
+        opened, and of these only the new part is read.
+        """
+        active = [path for path in session_transcripts() if _last_written(path) >= since]
+        return self.capture(active, hold_last=True) if active else []
 
     def capture_all(
         self, roots: Optional[Dict[str, Path | str]] = None, *, dry_run: bool = False
@@ -693,10 +762,12 @@ class ConversationCapture:
         """
         return self.capture(session_transcripts(roots), dry_run=dry_run)
 
-    def _capture_one(self, path: Path, state: Dict[str, Any], memory: Optional[IHMT]) -> List[CaptureReport]:
+    def _capture_one(
+        self, path: Path, state: Dict[str, Any], memory: Optional[IHMT], hold_last: bool = False
+    ) -> List[CaptureReport]:
         """Capture one transcript or session database; ``memory`` is ``None`` on a dry run."""
         if path.suffix == ".db":
-            return self._capture_database(path, state, memory)
+            return self._capture_database(path, state, memory, hold_last)
         key = str(path)
         try:
             size = path.stat().st_size
@@ -709,7 +780,9 @@ class ConversationCapture:
         if offset == size:
             return []
 
-        piece = read_transcript(path, offset)
+        piece = read_transcript(path, offset, hold_last=hold_last)
+        if hold_last and piece.end_offset == offset:
+            return []  # nothing but the exchange under way
         piece.title = piece.title or str(entry.get("title", ""))
         piece.session_id = piece.session_id or str(entry.get("session", "")) or path.stem
         piece.cwd = piece.cwd or str(entry.get("cwd", ""))
@@ -725,7 +798,9 @@ class ConversationCapture:
         }
         return [report]
 
-    def _capture_database(self, path: Path, state: Dict[str, Any], memory: Optional[IHMT]) -> List[CaptureReport]:
+    def _capture_database(
+        self, path: Path, state: Dict[str, Any], memory: Optional[IHMT], hold_last: bool = False
+    ) -> List[CaptureReport]:
         """Capture the sessions of an opencode database."""
         key = str(path)
         if not path.is_file():
@@ -733,7 +808,7 @@ class ConversationCapture:
         entry = state.get(key) if isinstance(state.get(key), dict) else {}
         seen = dict(entry.get("sessions") or {})
         try:
-            slices = read_opencode(path, seen)
+            slices = read_opencode(path, seen, hold_last=hold_last)
         except sqlite3.Error as exc:
             return [CaptureReport(transcript=key, skipped=f"unreadable session database ({exc})")]
         reports = []
